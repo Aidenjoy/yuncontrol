@@ -102,14 +102,16 @@ async def search(
     category: Annotated[list[str] | None, Query(max_length=20)] = None,
     cursor: str = Query("", max_length=512),
     limit: int = Query(50, ge=1, le=100),
+    includeDownloads: bool = Query(True),
     repo: Annotated[PluginCatalogRepository, Depends(repository)] = None,
 ):
     """Read current published rows on every page, including requests using an older cursor."""
     category = category or []
     offset = 0
-    fingerprint = hashlib.sha256(json.dumps([q, category, limit]).encode()).hexdigest()[
-        :16
-    ]
+    query_identity = [q, category, limit]
+    if includeDownloads:
+        query_identity.append(True)
+    fingerprint = hashlib.sha256(json.dumps(query_identity).encode()).hexdigest()[:16]
     if cursor:
         try:
             offset, signature = json.loads(
@@ -123,7 +125,9 @@ async def search(
                 raise ValueError("invalid cursor")
         except (ValueError, TypeError, UnicodeError):
             raise HTTPException(422, "invalid cursor") from None
-    page = await repo.list(q, category, limit, offset, public=True)
+    page = await repo.list(
+        q, category, limit, offset, public=True, include_downloads=includeDownloads
+    )
     items = [entry.item for entry in page.items]
     revision = page.revision
     next_cursor = (

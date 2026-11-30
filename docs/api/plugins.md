@@ -1,5 +1,9 @@
 # 云大师Agent插件目录
 
+HTTP/HTTPS 文件分发：管理资料使用 `package: {"registry":"npm","name":"example-plugin","tarballUrl":"https://example.com/plugin.tgz"}`。Web 表单安装配置中启用 npm 包并填写包名及可选 tarballUrl；保存不下载文件，沿用新插件默认下架、更新保留上下架状态的规则。
+
+`/api/v2/plugins/search` 和 `/api/v2/plugins/v1/plugins` 默认包含已上架的文件下载插件。旧安装器可传 `includeDownloads=false` 排除这类插件。两者均返回 `schemaVersion=1.0.0`。
+
 目录兼容 YunWork `dsh-community-market` 的 `market.standard-http-v1` 协议（1.0.0）。它只管理插件元数据，不代理 npm、不执行插件代码、不调用模型。安装、升级、启停和卸载继续由 YunWork 原有插件管理器处理。
 
 ## 部署配置

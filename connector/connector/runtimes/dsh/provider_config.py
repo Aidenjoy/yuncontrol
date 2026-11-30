@@ -117,12 +117,13 @@ def normalized_config_values(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def dsh_home(values: dict[str, Any]) -> Path:
+    """Resolve the instance home without inheriting YunWork's home for plain DSH."""
     configured = values.get("dshHome")
-    path = (
-        Path(configured)
-        if isinstance(configured, str)
-        else Path(os.environ.get("DSH_HOME") or Path.home() / ".dsh")
-    )
+    if isinstance(configured, str):
+        return Path(canonical_path(Path(configured)))
+    # DSH_HOME belongs to the host that launched this Connector.
+    host_home = os.environ.get("DSH_HOME") if runtime_type() == "dsh" else None
+    path = Path(host_home) if host_home else runtime_owner.system_home() / ".dsh"
     return Path(canonical_path(path))
 
 

@@ -2855,7 +2855,7 @@
     "untitled": "Untitled plugin",
     "basic": "Basic information",
     "installation": "Installation",
-    "installationHint": "Enable an npm package or repository, or both. Saving metadata does not install plugins.",
+    "installationHint": "Enter an npm package name and optionally tarballUrl for HTTP downloads, or a Git repository. Saving does not download or install plugins.",
     "advanced": "Advanced fields (optional)",
     "publishedRetained": "Currently published. Saving metadata keeps this status.",
     "draftRetained": "Currently unpublished. New plugins start unpublished.",
@@ -2900,7 +2900,8 @@
       "compatibility": "Compatibility",
       "compatibility_apiVersion": "API version",
       "compatibility_hosts": "Hosts",
-      "updatedAt": "Updated at (with timezone)"
+      "updatedAt": "Updated at (with timezone)",
+      "package_tarballUrl": "HTTP tarball URL (optional)"
     },
     "validation": {
       "required": "This field is required.",
@@ -2911,12 +2912,13 @@
       "format": "Enter a valid URL or timestamp with timezone.",
       "const": "Select a supported value.",
       "enum": "Select a supported option.",
-      "anyOf": "Provide an npm package or a repository.",
+      "anyOf": "Provide an npm package or Git repository. HTTP downloads also require an npm package name.",
       "additionalProperties": "This field is unsupported by the backend. Its content is retained; review it in JSON mode.",
       "maxItems": "Too many list entries.",
       "uniqueItems": "Duplicate list entries are not allowed.",
       "repository": "Invalid repository or pinned installation settings. Check the GitHub path, subdirectory and commit.",
-      "invalid": "The field does not match the plugin schema."
+      "invalid": "The field does not match the plugin schema.",
+      "download": "Enter a complete HTTP/HTTPS URL without credentials, whitespace, or fragments."
     },
     "sync": {
       "title": "Catalog sync",

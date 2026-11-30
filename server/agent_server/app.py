@@ -20,6 +20,7 @@ from agent_server.api import (
     admin,
     admin_usage,
     plugins,
+    resources,
     agents,
     announcements,
     auth,
@@ -243,7 +244,7 @@ def create_app(
                                 finally:
                                     await app.state.store.close()
 
-    app = FastAPI(title="Agent Server", version="2.2.0", lifespan=lifespan)
+    app = FastAPI(title="Agent Server", version="2.3.0", lifespan=lifespan)
     app.add_exception_handler(
         ConnectorServiceError,
         error_handlers.connector_service_error_handler,
@@ -438,6 +439,8 @@ def create_app(
     app.include_router(admin.router, prefix=API_V2_PREFIX)
     app.include_router(plugins.router, prefix=API_V2_PREFIX)
     app.include_router(plugins.admin_router, prefix=API_V2_PREFIX)
+    app.include_router(resources.admin, prefix=API_V2_PREFIX)
+    app.include_router(resources.public, prefix=API_V2_PREFIX)
     app.include_router(announcements.router, prefix=API_V2_PREFIX)
     app.include_router(announcements.admin_router, prefix=API_V2_PREFIX)
     app.include_router(releases.router, prefix=API_V2_PREFIX)
