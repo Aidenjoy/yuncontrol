@@ -42,7 +42,7 @@ class PluginWrite(BaseModel):
     @field_validator("item")
     @classmethod
     def validate_item(cls, value: dict[str, Any]) -> dict[str, Any]:
-        """Reject metadata the existing desktop catalog parser cannot consume."""
+        """Validate catalog identities and inert HTTP download metadata without fetching files."""
         errors = sorted(
             _validator.iter_errors(
                 {"schemaVersion": "1.0.0", "items": [value], "page": {}}
@@ -51,6 +51,24 @@ class PluginWrite(BaseModel):
         )
         if errors:
             raise ValueError(errors[0].message)
+        tarball_url = value.get("package", {}).get("tarballUrl")
+        if tarball_url:
+            url = urlsplit(tarball_url)
+            # 下载地址只作为元数据保存；不请求地址，也不将其视为仓库。
+            if (
+                url.scheme not in ("http", "https")
+                or not url.hostname
+                or url.username
+                or url.password
+                or url.fragment
+                or re.search(r"[\s\\]", tarball_url)
+            ):
+                raise ValueError(
+                    "package.tarballUrl must be HTTP(S), without credentials or fragments"
+                )
+            _ = (
+                url.port
+            )  # Reject malformed/out-of-range ports before persisting metadata.
         repository = value.get("repository")
         if repository:
             url = urlsplit(repository["url"])

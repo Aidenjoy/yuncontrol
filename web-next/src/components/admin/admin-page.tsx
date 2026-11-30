@@ -3,6 +3,7 @@
 import { AnnouncementsPage } from "@/components/admin/announcements-page"
 import { ConnectionsPage } from "@/components/admin/connections-page"
 import { PluginsPage } from "@/components/admin/plugins-page"
+import { ResourcesPage } from "@/components/admin/resources-page"
 import { ReleaseFilesPage } from "@/components/admin/release-files-page"
 import { useAuth } from "@/components/auth/auth-context"
 import { OpsDashboardPage } from "@/components/ops-dashboard/ops-dashboard-page"
@@ -21,6 +22,7 @@ export function AdminPage() {
   if (isAdminServiceSection(adminSection)) return <ServicePage section={adminSection} />
   if (adminSection === "team") return <TeamPage />
   if (adminSection === "plugins") return <PluginsPage />
+  if (adminSection === "resources") return <ResourcesPage />
   if (adminSection === "releases") return <ReleaseFilesPage />
   return <AnnouncementsPage />
 }

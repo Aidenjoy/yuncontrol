@@ -9,7 +9,7 @@ export type CatalogItem = {
   summary: string
   latestVersion?: string
   categories?: string[]
-  package?: { registry: "npm"; name: string }
+  package?: { registry: "npm"; name: string; tarballUrl?: string }
   media?: { icon: { url: string; alt?: string } }
   [key: string]: unknown
 }
@@ -63,6 +63,16 @@ export function validateItem(item: unknown): ErrorObject[] {
   validate(item)
   const errors = [...(validate.errors ?? [])]
   if (item && typeof item === "object" && !Array.isArray(item)) {
+    const tarballUrl = (item as CatalogItem).package?.tarballUrl
+    if (tarballUrl) {
+      try {
+        const url = new URL(tarballUrl)
+        if (!/^https?:\/\//.test(tarballUrl) || !["http:", "https:"].includes(url.protocol) || !url.hostname || url.username || url.password || url.hash || /[\s\\]/.test(tarballUrl))
+          throw new Error()
+      } catch {
+        errors.push({ keyword: "download", instancePath: "/package/tarballUrl", schemaPath: "", params: {} })
+      }
+    }
     const repo = (item as CatalogItem).repository as
       { url?: string; subdirectory?: string } | undefined
     if (repo?.url) {

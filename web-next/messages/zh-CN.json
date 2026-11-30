@@ -2855,7 +2855,7 @@
     "untitled": "未命名插件",
     "basic": "基本信息",
     "installation": "安装配置",
-    "installationHint": "至少启用 npm 包或仓库地址之一；保存资料不会安装插件。",
+    "installationHint": "填写 npm 包名；HTTP 下载类型在 npm 包中填写 tarballUrl。也可仅填写 Git 仓库。保存资料不会下载或安装插件。",
     "advanced": "高级字段（可选）",
     "publishedRetained": "当前已上架，保存资料后保持上架。",
     "draftRetained": "当前未上架；新建插件默认不上架。",
@@ -2900,7 +2900,8 @@
       "compatibility": "兼容性",
       "compatibility_apiVersion": "API 版本",
       "compatibility_hosts": "宿主标识",
-      "updatedAt": "更新时间（含时区）"
+      "updatedAt": "更新时间（含时区）",
+      "package_tarballUrl": "HTTP 下载地址（tarballUrl，可选）"
     },
     "validation": {
       "required": "此字段为必填。",
@@ -2911,12 +2912,13 @@
       "format": "请输入有效地址或带时区的日期时间。",
       "const": "请选择受支持的枚举值。",
       "enum": "请选择受支持的选项。",
-      "anyOf": "至少提供 npm 包或仓库地址之一。",
+      "anyOf": "至少提供 npm 包或 Git 仓库。HTTP 下载还需要填写 npm 包名。",
       "additionalProperties": "当前后端不支持此字段；原始内容已保留，请在 JSON 模式确认后处理。",
       "maxItems": "列表条数超过 Schema 上限。",
       "uniqueItems": "列表不能包含重复值。",
       "repository": "仓库或固定安装配置无效，请检查 GitHub 路径、子目录及提交信息。",
-      "invalid": "字段不符合插件 Schema。"
+      "invalid": "字段不符合插件 Schema。",
+      "download": "请输入完整 HTTP/HTTPS 地址，不允许账号密码、空格或片段。"
     },
     "sync": {
       "title": "插件目录同步",

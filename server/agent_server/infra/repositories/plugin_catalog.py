@@ -42,11 +42,17 @@ class PluginCatalogRepository:
         public: bool = False,
         status: str | None = None,
         source: str = "",
+        include_downloads: bool = True,
     ) -> PluginList:
         """Filter publication before counting/paging; category and search are literal input."""
         conditions = [info.c.deleted == 0]
         if public:
             conditions.append(info.c.status == "published")
+            if not include_downloads:
+                # 旧安装器不识别 tarballUrl，不能让它忽略地址后误装同名 npm 包。
+                conditions.append(
+                    ~func.coalesce(info.c.item["package"].op("?")("tarballUrl"), False)
+                )
         if not public and status:
             conditions.append(info.c.status == status)
         if not public and source:
