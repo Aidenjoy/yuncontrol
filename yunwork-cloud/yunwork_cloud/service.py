@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import shutil
+import time
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -90,6 +91,8 @@ class InstanceManager:
         self.settings = settings
         self.docker = docker or Docker(settings)
         self.locks: dict[str, asyncio.Lock] = {}
+        # 崩溃循环时状态会在 running/restarting 间振荡，抓取容器日志按实例限流
+        self._last_log_capture: dict[str, float] = {}
         self.settings.data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
 
     def _root(self, instance_id: str) -> Path:
@@ -232,19 +235,20 @@ class InstanceManager:
         previous_status = record.containerState
         previous_phase = record.phase
         record.containerState = state.status
-        if state.running:
+        # 先判 restarting：Docker 在崩溃循环中会短暂报 Running=true + Status=restarting，
+        # 若先判 running 会被骗过，永远进不了 error 分支（云主机实测确认）
+        if state.status == "restarting":
+            record.phase = "error"
+            record.error = f"云电脑容器反复重启（退出码 {state.exit_code}），请检查云主机日志后重试"
+        elif state.running:
             record.phase = "running"
             record.error = None
         elif not state.exists:
             record.phase = "error"
             record.error = "云电脑容器不存在，请重新开启"
-        elif state.status in {"exited", "dead", "restarting"}:
-            # restarting = 崩溃循环（restart 策略反复拉起），必须判定为错误，否则前端永远停在准备中
+        elif state.status in {"exited", "dead"}:
             record.phase = "error"
-            if state.status == "restarting":
-                record.error = f"云电脑容器反复重启（退出码 {state.exit_code}），请检查云主机日志后重试"
-            else:
-                record.error = f"云电脑容器已退出（退出码 {state.exit_code}），请检查云主机日志后重试"
+            record.error = f"云电脑容器已退出（退出码 {state.exit_code}），请检查云主机日志后重试"
         else:
             record.phase = "provisioning"
         if record.phase != previous_phase or state.status != previous_status:
@@ -257,21 +261,25 @@ class InstanceManager:
                 record.phase,
             )
         if record.phase == "error" and state.exists and state.status != previous_status:
-            # 刚进入异常状态时抓一次容器日志，方便定位崩溃原因；状态不变时不重复刷日志
-            detail = await self.docker.tail_logs(container)
-            logger.error(
-                "实例 %s 容器异常: status=%s exit_code=%s oom_killed=%s error=%s started_at=%s finished_at=%s\n"
-                "容器 %s 最近日志:\n%s",
-                record.instanceId,
-                state.status,
-                state.exit_code,
-                state.oom_killed,
-                state.error or "(无)",
-                state.started_at,
-                state.finished_at,
-                container,
-                detail or "(无输出)",
-            )
+            # 进入异常状态时抓容器日志方便定位崩溃原因；振荡时同实例 60 秒内只抓一次
+            now = time.monotonic()
+            if now - self._last_log_capture.get(record.instanceId, -60.0) >= 60.0:
+                self._last_log_capture[record.instanceId] = now
+                detail = await self.docker.tail_logs(container)
+                logger.error(
+                    "实例 %s 容器异常: status=%s exit_code=%s oom_killed=%s restart_count=%s error=%s started_at=%s finished_at=%s\n"
+                    "容器 %s 最近日志:\n%s",
+                    record.instanceId,
+                    state.status,
+                    state.exit_code,
+                    state.oom_killed,
+                    state.restart_count,
+                    state.error or "(无)",
+                    state.started_at,
+                    state.finished_at,
+                    container,
+                    detail or "(无输出)",
+                )
         self._save(root, record)
         return record.public()
 

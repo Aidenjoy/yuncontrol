@@ -156,7 +156,7 @@ def test_restart_recovers_state_from_metadata_and_docker(tmp_path):
 
 
 class CrashLoopDocker(FakeDocker):
-    """run 之后容器进入崩溃循环（restart 策略反复拉起）。"""
+    """run 之后容器进入崩溃循环；Docker 实测会报 Running=true + Status=restarting。"""
 
     def __init__(self):
         super().__init__()
@@ -165,12 +165,12 @@ class CrashLoopDocker(FakeDocker):
     async def run(self, *, instance_id, container, env_file, data_dir):
         self.calls.append(("run", container, env_file, data_dir))
         self.containers[container] = ContainerState(
-            exists=True, owned=True, running=False, status="restarting", exit_code=1
+            exists=True, owned=True, running=True, status="restarting", exit_code=1, restart_count=3
         )
 
     async def tail_logs(self, container, *, lines=60):
         self.tail_calls.append(container)
-        return "entrypoint: AGENT_SERVER_URL is required"
+        return "install: cannot change owner and permissions of '/user': Operation not permitted"
 
 
 def test_crash_loop_reports_error_and_captures_container_logs_once(tmp_path, caplog):
@@ -189,8 +189,32 @@ def test_crash_loop_reports_error_and_captures_container_logs_once(tmp_path, cap
 
     with caplog.at_level("ERROR", logger="yunwork_cloud.service"):
         asyncio.run(scenario())
-    assert "AGENT_SERVER_URL is required" in caplog.text
+    assert "Operation not permitted" in caplog.text
     assert "exit_code=1" in caplog.text
+
+
+def test_crash_loop_oscillation_is_error_and_log_capture_throttled(tmp_path):
+    async def scenario():
+        docker = CrashLoopDocker()
+        manager = InstanceManager(settings(tmp_path), docker)
+        created = await manager.create(request("oscillate-user"))
+        container = f"yunwork-{created['instanceId']}"
+        assert created["phase"] == "error"
+        assert len(docker.tail_calls) == 1
+        # 崩溃间隙 Docker 短暂报 running，随后又回到 restarting；60 秒内不重复抓日志
+        docker.containers[container] = ContainerState(
+            exists=True, owned=True, running=True, status="running", restart_count=4
+        )
+        assert (await manager.get(created["instanceId"]))["phase"] == "running"
+        docker.containers[container] = ContainerState(
+            exists=True, owned=True, running=True, status="restarting", exit_code=1, restart_count=4
+        )
+        again = await manager.get(created["instanceId"])
+        assert again["phase"] == "error"
+        assert "反复重启" in again["error"]
+        assert len(docker.tail_calls) == 1
+
+    asyncio.run(scenario())
 
 
 def test_exited_container_reports_error_with_exit_code(tmp_path):
