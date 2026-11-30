@@ -59,7 +59,12 @@ struct ChatSidebarProjects: View {
                     .disabled(!repository.canWrite)
             }.padding(.horizontal, 10).padding(.top, 16)
             if repository.sidebarPreferences.projectsExpanded {
-                projectList(projects.filter { !$0.pinned }, busyProjects: busyProjects)
+                let groups = ProjectSidebarPresentation.groupsByDevice(projects.filter { !$0.pinned }, connectors: repository.connectors)
+                ForEach(groups, id: \.connectorId) { group in
+                    Text(group.deviceName).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 2)
+                    projectList(group.projects, busyProjects: busyProjects)
+                }
                 if repository.isLoading && repository.projects.isEmpty { ProgressView().padding(12) }
                 if repository.hasLoaded && repository.projects.isEmpty {
                     Text(String(localized: "创建一个项目，开始新的任务。"))

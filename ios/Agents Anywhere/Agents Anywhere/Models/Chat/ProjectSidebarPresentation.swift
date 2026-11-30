@@ -1,6 +1,33 @@
 import Foundation
 
 enum ProjectSidebarPresentation {
+    struct DeviceGroup {
+        let connectorId: String
+        let deviceName: String
+        let projects: [V2Project]
+    }
+
+    /// Group regular projects by their owning device without changing project order, matching Web.
+    static func groupsByDevice(_ values: [V2Project], connectors: [V2Connector]) -> [DeviceGroup] {
+        var projectsByDevice: [String: [V2Project]] = [:]
+        for project in values { projectsByDevice[project.connectorId, default: []].append(project) }
+        var groups: [DeviceGroup] = []
+        var grouped: Set<String> = []
+        for connector in connectors {
+            guard let items = projectsByDevice[connector.id], !items.isEmpty, !grouped.contains(connector.id) else { continue }
+            grouped.insert(connector.id)
+            let name = connector.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            groups.append(DeviceGroup(connectorId: connector.id, deviceName: name.isEmpty ? connector.id : name, projects: items))
+        }
+        for project in values {
+            let id = project.connectorId
+            guard !grouped.contains(id), let items = projectsByDevice[id] else { continue }
+            grouped.insert(id)
+            groups.append(DeviceGroup(connectorId: id, deviceName: id, projects: items))
+        }
+        return groups
+    }
+
     static func visible(_ project: V2Project, filter: V2DeviceSessionFilter, sessions: [V2SessionMeta] = []) -> Bool {
         if project.manuallyCreated { return true }
         return sessions.contains { $0.projectId == project.id && matches($0, filter: filter) }

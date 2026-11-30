@@ -1,5 +1,6 @@
 package com.agentsanywhere.app.feature.sessions
 
+import com.agentsanywhere.app.model.AgentDevice
 import com.agentsanywhere.app.model.AgentProject
 import com.agentsanywhere.app.model.AgentSession
 import com.agentsanywhere.app.model.SessionStatus
@@ -85,4 +86,26 @@ fun sortProjectsByActivity(projects: List<AgentProject>, sessions: Collection<Ag
             .thenByDescending { timestampMillis(it.createdAt) }
             .thenBy { it.name }.thenBy { it.id },
     )
+}
+
+data class ProjectDeviceGroup(
+    val connectorId: String,
+    val deviceName: String,
+    val projects: List<AgentProject>,
+)
+
+/** Group regular projects by their owning device without changing project order, matching Web. */
+fun groupProjectsByDevice(projects: List<AgentProject>, devices: List<AgentDevice>): List<ProjectDeviceGroup> {
+    val projectsByDevice = projects.groupBy { it.connectorId }
+    val groups = mutableListOf<ProjectDeviceGroup>()
+    val grouped = mutableSetOf<String>()
+    for (device in devices) {
+        val items = projectsByDevice[device.id]
+        if (items.isNullOrEmpty() || !grouped.add(device.id)) continue
+        groups.add(ProjectDeviceGroup(device.id, device.name.trim().ifEmpty { device.id }, items))
+    }
+    for ((connectorId, items) in projectsByDevice) {
+        if (connectorId !in grouped) groups.add(ProjectDeviceGroup(connectorId, connectorId, items))
+    }
+    return groups
 }

@@ -76,6 +76,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.agentsanywhere.app.R
 import com.agentsanywhere.app.feature.sessions.ProjectSessionStatusFilter
 import com.agentsanywhere.app.feature.sessions.ProjectDeviceAgentFilter
+import com.agentsanywhere.app.feature.sessions.groupProjectsByDevice
 import com.agentsanywhere.app.model.AgentDevice
 import com.agentsanywhere.app.model.AgentProject
 import com.agentsanywhere.app.model.AgentSession
@@ -137,6 +138,9 @@ internal fun HomeProjectList(
     }
     val pinnedProjects = ordered.filter(AgentProject::pinned)
     val regularProjects = ordered.filterNot(AgentProject::pinned)
+    val projectGroups = remember(regularProjects, devices) {
+        groupProjectsByDevice(regularProjects, devices)
+    }
     val agentLabel = deviceAgentFilter.runtime?.runtimeTypeLabel()
     val filtersActive = deviceAgentFilter.active || projectSessionStatus != ProjectSessionStatusFilter.Active
 
@@ -228,22 +232,27 @@ internal fun HomeProjectList(
                     ))
                 }
             } else {
-                items(regularProjects, key = { "project-${it.id}" }) { project ->
-                    HomeProjectTreeItem(
-                        project = project,
-                        agentLabel = agentLabel,
-                        sessions = sessionsByProject[project.id].orEmpty(),
-                        expanded = project.id in expandedProjectIds,
-                        loading = project.id in loadingProjectIds,
-                        onExpandedChange = { onProjectExpandedChange(project, it) },
-                        onMenu = onProjectMenu,
-                        error = projectErrors[project.id],
-                        onRetry = { onRetryProject(project.id) },
-                        onNewSession = { onNewSession(project) },
-                        onSessionLongPress = onSessionLongPress,
-                        onOpenSession = onOpenSession,
-                        selectedSessionId = selectedSessionId,
-                    )
+                projectGroups.forEach { group ->
+                    item("project-group-${group.connectorId}") {
+                        HomeProjectGroupLabel(group.deviceName)
+                    }
+                    items(group.projects, key = { "project-${it.id}" }) { project ->
+                        HomeProjectTreeItem(
+                            project = project,
+                            agentLabel = agentLabel,
+                            sessions = sessionsByProject[project.id].orEmpty(),
+                            expanded = project.id in expandedProjectIds,
+                            loading = project.id in loadingProjectIds,
+                            onExpandedChange = { onProjectExpandedChange(project, it) },
+                            onMenu = onProjectMenu,
+                            error = projectErrors[project.id],
+                            onRetry = { onRetryProject(project.id) },
+                            onNewSession = { onNewSession(project) },
+                            onSessionLongPress = onSessionLongPress,
+                            onOpenSession = onOpenSession,
+                            selectedSessionId = selectedSessionId,
+                        )
+                    }
                 }
             }
         }
@@ -423,6 +432,19 @@ private fun HomeProjectTitle(project: AgentProject, modifier: Modifier = Modifie
         fontWeight = FontWeight.Bold,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun HomeProjectGroupLabel(label: String) {
+    Text(
+        text = label,
+        color = LocalAAColors.current.faint,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().padding(start = 10.dp, top = 10.dp, bottom = 4.dp),
     )
 }
 

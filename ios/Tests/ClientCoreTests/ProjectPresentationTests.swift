@@ -57,6 +57,23 @@ import Testing
         #expect(Set(ProjectSidebarPresentation.sessions(values, projectID: nil, filter: .active).map(\.id)) == ["project", "legacy"])
         #expect(ProjectSidebarPresentation.sessions(values, projectID: "project", filter: .active).map(\.id) == ["project"])
     }
+    @Test func regularProjectsGroupByDeviceInConnectorOrderWithFallbackNames() {
+        func connector(_ id: String, name: String) -> V2Connector {
+            .init(id: id, userId: "account", name: name, connectorKind: "desktop", deviceOs: "macos",
+                  status: .online, lastSeenAt: nil, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z")
+        }
+        let values = [project("mac-1", device: "mac"), project("cloud-1", device: "cloud"),
+                      project("mac-2", device: "mac"), project("ghost", device: "missing")]
+        let groups = ProjectSidebarPresentation.groupsByDevice(values, connectors: [
+            connector("cloud", name: "云电脑"), connector("mac", name: "MacBook Pro (Aiden)"),
+        ])
+        #expect(groups.map(\.connectorId) == ["cloud", "mac", "missing"])
+        #expect(groups.map(\.deviceName) == ["云电脑", "MacBook Pro (Aiden)", "missing"])
+        #expect(groups[1].projects.map(\.id) == ["mac-1", "mac-2"])
+        #expect(ProjectSidebarPresentation.groupsByDevice([], connectors: [connector("mac", name: "MacBook")]).isEmpty)
+        #expect(ProjectSidebarPresentation.groupsByDevice([project("mac-1", device: "mac")],
+                                                          connectors: [connector("mac", name: "   ")]).map(\.deviceName) == ["mac"])
+    }
     @Test func directoryChoicesUseBothSessionAndProjectPathsAndStayOnOneDevice() throws {
         let sessions = [try session("home", project: nil, path: "C:\\Users\\Me"),
                         try session("one", project: "project", path: "C:\\Code\\App"),
