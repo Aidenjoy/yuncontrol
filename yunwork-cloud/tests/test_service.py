@@ -153,3 +153,57 @@ def test_restart_recovers_state_from_metadata_and_docker(tmp_path):
         assert recovered["instanceId"] == instance_id_for("stable-user", SECRET)
 
     asyncio.run(scenario())
+
+
+class CrashLoopDocker(FakeDocker):
+    """run 之后容器进入崩溃循环（restart 策略反复拉起）。"""
+
+    def __init__(self):
+        super().__init__()
+        self.tail_calls = []
+
+    async def run(self, *, instance_id, container, env_file, data_dir):
+        self.calls.append(("run", container, env_file, data_dir))
+        self.containers[container] = ContainerState(
+            exists=True, owned=True, running=False, status="restarting", exit_code=1
+        )
+
+    async def tail_logs(self, container, *, lines=60):
+        self.tail_calls.append(container)
+        return "entrypoint: AGENT_SERVER_URL is required"
+
+
+def test_crash_loop_reports_error_and_captures_container_logs_once(tmp_path, caplog):
+    async def scenario():
+        docker = CrashLoopDocker()
+        manager = InstanceManager(settings(tmp_path), docker)
+        created = await manager.create(request("crash-user"))
+        assert created["phase"] == "error"
+        assert "反复重启" in created["error"]
+        assert "退出码 1" in created["error"]
+        assert docker.tail_calls == [f"yunwork-{created['instanceId']}"]
+        # 后续轮询状态不变，不重复抓容器日志
+        again = await manager.get(created["instanceId"])
+        assert again["phase"] == "error"
+        assert len(docker.tail_calls) == 1
+
+    with caplog.at_level("ERROR", logger="yunwork_cloud.service"):
+        asyncio.run(scenario())
+    assert "AGENT_SERVER_URL is required" in caplog.text
+    assert "exit_code=1" in caplog.text
+
+
+def test_exited_container_reports_error_with_exit_code(tmp_path):
+    async def scenario():
+        docker = CrashLoopDocker()
+        manager = InstanceManager(settings(tmp_path), docker)
+        created = await manager.create(request("exit-user"))
+        container = f"yunwork-{created['instanceId']}"
+        docker.containers[container] = ContainerState(
+            exists=True, owned=True, running=False, status="exited", exit_code=137, oom_killed=True
+        )
+        result = await manager.get(created["instanceId"])
+        assert result["phase"] == "error"
+        assert "退出码 137" in result["error"]
+
+    asyncio.run(scenario())

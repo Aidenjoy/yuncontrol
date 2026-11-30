@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hmac
 import logging
+import os
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,6 +16,11 @@ from yunwork_cloud.service import CloudError, InstanceCreateRequest, InstanceMan
 
 
 def create_app(settings: Settings | None = None, manager: InstanceManager | None = None) -> FastAPI:
+    # uvicorn 只配置自己的 logger，不给 root 挂 handler；这里补上，否则应用 INFO 日志不会落盘
+    logging.basicConfig(
+        level=os.environ.get("YUNWORK_CLOUD_LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
     settings = settings or Settings.from_env()
     manager = manager or InstanceManager(settings)
     app = FastAPI(title="Yunwork Cloud Controller", docs_url=None, redoc_url=None, openapi_url=None)

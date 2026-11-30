@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import shutil
 import uuid
@@ -15,6 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from yunwork_cloud.config import Settings
 from yunwork_cloud.docker import Docker, DockerError
 from yunwork_cloud.identity import instance_id_for, valid_instance_id
+
+logger = logging.getLogger(__name__)
 
 
 class CloudError(RuntimeError):
@@ -170,6 +173,12 @@ class InstanceManager:
             container = self._container(instance_id)
             existing = self._load(root, instance_id)
             state = await self.docker.require_absent_or_owned(container, instance_id)
+            logger.info(
+                "收到开通请求: 实例 %s, connector %s, 现有容器状态 %s",
+                instance_id,
+                request.connector_id,
+                state.status,
+            )
             if existing and existing.connectorId == request.connector_id and state.running:
                 return existing.public()
             root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -210,6 +219,7 @@ class InstanceManager:
                     data_dir=data_dir,
                 )
             except DockerError as exc:
+                logger.error("实例 %s 容器启动失败: %s", instance_id, exc)
                 record.phase = "error"
                 record.error = "云电脑容器启动失败，请检查云主机镜像与 Docker 状态"
                 self._save(root, record)
@@ -217,7 +227,10 @@ class InstanceManager:
             return await self._inspect_record(root, record)
 
     async def _inspect_record(self, root: Path, record: InstanceRecord) -> dict[str, str | None]:
-        state = await self.docker.require_absent_or_owned(self._container(record.instanceId), record.instanceId)
+        container = self._container(record.instanceId)
+        state = await self.docker.require_absent_or_owned(container, record.instanceId)
+        previous_status = record.containerState
+        previous_phase = record.phase
         record.containerState = state.status
         if state.running:
             record.phase = "running"
@@ -225,11 +238,40 @@ class InstanceManager:
         elif not state.exists:
             record.phase = "error"
             record.error = "云电脑容器不存在，请重新开启"
-        elif state.status in {"exited", "dead"}:
+        elif state.status in {"exited", "dead", "restarting"}:
+            # restarting = 崩溃循环（restart 策略反复拉起），必须判定为错误，否则前端永远停在准备中
             record.phase = "error"
-            record.error = "云电脑容器已退出，请检查云主机日志后重试"
+            if state.status == "restarting":
+                record.error = f"云电脑容器反复重启（退出码 {state.exit_code}），请检查云主机日志后重试"
+            else:
+                record.error = f"云电脑容器已退出（退出码 {state.exit_code}），请检查云主机日志后重试"
         else:
             record.phase = "provisioning"
+        if record.phase != previous_phase or state.status != previous_status:
+            logger.info(
+                "实例 %s 状态变化: 容器 %s -> %s, phase %s -> %s",
+                record.instanceId,
+                previous_status,
+                state.status,
+                previous_phase,
+                record.phase,
+            )
+        if record.phase == "error" and state.exists and state.status != previous_status:
+            # 刚进入异常状态时抓一次容器日志，方便定位崩溃原因；状态不变时不重复刷日志
+            detail = await self.docker.tail_logs(container)
+            logger.error(
+                "实例 %s 容器异常: status=%s exit_code=%s oom_killed=%s error=%s started_at=%s finished_at=%s\n"
+                "容器 %s 最近日志:\n%s",
+                record.instanceId,
+                state.status,
+                state.exit_code,
+                state.oom_killed,
+                state.error or "(无)",
+                state.started_at,
+                state.finished_at,
+                container,
+                detail or "(无输出)",
+            )
         self._save(root, record)
         return record.public()
 
@@ -245,6 +287,7 @@ class InstanceManager:
     async def delete(self, instance_id: str) -> dict[str, str]:
         lock = self.locks.setdefault(instance_id, asyncio.Lock())
         async with lock:
+            logger.info("收到关闭请求: 实例 %s", instance_id)
             root = self._root(instance_id)
             await self.docker.remove(container=self._container(instance_id), instance_id=instance_id)
             if root.exists():
