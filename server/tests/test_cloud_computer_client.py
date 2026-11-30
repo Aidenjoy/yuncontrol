@@ -5,6 +5,7 @@ import json
 
 import httpx
 import pytest
+
 from agent_server.infra.cloud_computer import (
     CloudComputerClient,
     CloudComputerError,
@@ -92,12 +93,12 @@ def test_cloud_computer_settings_require_complete_safe_configuration(monkeypatch
     monkeypatch.setenv("AGENT_SERVER_YUNWORK_CLOUD_URL", "https://cloud.test")
     monkeypatch.setenv("AGENT_SERVER_YUNWORK_CLOUD_SECRET", CLOUD_SECRET)
     monkeypatch.setenv("AGENT_SERVER_UTOKEN_URL", "https://utoken.test")
-    monkeypatch.setenv("AGENT_SERVER_UTOKEN_CLOUD_KEY_SECRET", KEY_SECRET)
+    monkeypatch.setenv("AGENT_SERVER_AUTH_REVOKE_SECRET", KEY_SECRET)
     monkeypatch.setenv("AGENT_SERVER_PUBLIC_ORIGIN", "https://agents.test")
     assert CloudComputerSettings.from_environment() == _settings()
 
     monkeypatch.setenv("AGENT_SERVER_PUBLIC_ORIGIN", "https://user@agents.test/path")
     with pytest.raises(CloudComputerError):
         CloudComputerSettings.from_environment()
-    monkeypatch.delenv("AGENT_SERVER_UTOKEN_CLOUD_KEY_SECRET")
+    monkeypatch.delenv("AGENT_SERVER_AUTH_REVOKE_SECRET")
     assert CloudComputerSettings.from_environment() is None

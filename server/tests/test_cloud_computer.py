@@ -4,10 +4,11 @@ import asyncio
 import hashlib
 from types import SimpleNamespace
 
-from agent_server.core.cloud_computer import CloudInstance, cloud_instance_id
-from agent_server.infra.cloud_computer import CloudComputerError
 from conftest import make_test_client
 from test_auth import admin_token, bearer, register, user_id
+
+from agent_server.core.cloud_computer import CloudInstance, cloud_instance_id
+from agent_server.infra.cloud_computer import CloudComputerError
 
 ORIGIN = "https://utoken.test"
 CLOUD_SECRET = "test-cloud-secret-0123456789abcdef"
@@ -74,7 +75,7 @@ def test_cloud_computer_reports_unconfigured_without_secrets(tmp_path, monkeypat
     for name in (
         "AGENT_SERVER_YUNWORK_CLOUD_URL",
         "AGENT_SERVER_YUNWORK_CLOUD_SECRET",
-        "AGENT_SERVER_UTOKEN_CLOUD_KEY_SECRET",
+        "AGENT_SERVER_AUTH_REVOKE_SECRET",
         "AGENT_SERVER_UTOKEN_URL",
         "AGENT_SERVER_PUBLIC_ORIGIN",
     ):

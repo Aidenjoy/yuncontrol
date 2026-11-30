@@ -11,10 +11,9 @@
 | `AGENT_SERVER_YUNWORK_CLOUD_URL` | `yunwork-cloud` 控制服务 origin |
 | `AGENT_SERVER_YUNWORK_CLOUD_SECRET` | 云主机控制 Bearer 密钥，至少 32 字符 |
 | `AGENT_SERVER_UTOKEN_URL` | utoken 服务 origin，同时作为容器模型与认证 origin |
-| `AGENT_SERVER_UTOKEN_CLOUD_KEY_SECRET` | utoken 专用 Key 接口共享密钥，至少 32 字符 |
 | `AGENT_SERVER_PUBLIC_ORIGIN` | 容器访问 Server 的公开 origin |
 
-utoken 侧必须配置相同的 `YUNCONTROL_CLOUD_KEY_SECRET`。该内部接口为 `POST /api/yuncontrol/cloud-key`，只接受 `X-Cloud-Key-Secret` 服务凭证和数字 `user_id`，响应带 `Cache-Control: no-store`。它不是浏览器 API，不接收密码，也不应在日志中记录请求头或响应 Key。
+取 Key 接口与改密吊销通知共用 `AGENT_SERVER_AUTH_REVOKE_SECRET`（utoken 侧对应 `YUNCONTROL_REVOKE_SECRET`），不再单独配置密钥。该内部接口为 `POST /api/yuncontrol/cloud-key`，只接受 `X-Cloud-Key-Secret` 服务凭证和数字 `user_id`，响应带 `Cache-Control: no-store`。它不是浏览器 API，不接收密码，也不应在日志中记录请求头或响应 Key。
 
 未配置时 `GET` 返回 `configured=false` 和 `phase=disabled`，供 Web 显示部署提示；`POST`、`DELETE` 返回 503。云主机部署见 [yunwork-cloud README](../../yunwork-cloud/README.md)。
 

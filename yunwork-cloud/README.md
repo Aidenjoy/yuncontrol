@@ -70,15 +70,17 @@ yuncontrol 根目录 `.env.local`：
 ```dotenv
 AGENT_SERVER_PUBLIC_ORIGIN=https://agents.example.com
 AGENT_SERVER_UTOKEN_URL=https://token.example.com
+# 与 utoken 的 YUNCONTROL_REVOKE_SECRET 相同，改密吊销通知与云电脑取 Key 共用
+AGENT_SERVER_AUTH_REVOKE_SECRET=<与 YUNCONTROL_REVOKE_SECRET 相同>
 AGENT_SERVER_YUNWORK_CLOUD_URL=https://cloud-controller.example.com
 AGENT_SERVER_YUNWORK_CLOUD_SECRET=<与 YUNWORK_CLOUD_CONTROL_SECRET 相同>
-AGENT_SERVER_UTOKEN_CLOUD_KEY_SECRET=<与 utoken 的 YUNCONTROL_CLOUD_KEY_SECRET 相同>
 ```
 
 utoken 服务环境：
 
 ```dotenv
-YUNCONTROL_CLOUD_KEY_SECRET=<独立随机值，至少 32 字符>
+# 与 agent server 的 AGENT_SERVER_AUTH_REVOKE_SECRET 相同，至少 32 字符
+YUNCONTROL_REVOKE_SECRET=<独立随机值，至少 32 字符>
 ```
 
 `AGENT_SERVER_PUBLIC_ORIGIN` 必须是容器可访问的 Server Web/API origin；`AGENT_SERVER_UTOKEN_URL` 同时用于模型网关和认证 origin。三个地址均只接受不带路径、查询参数或用户信息的 HTTP(S) origin，生产环境应使用 HTTPS。

@@ -31,7 +31,7 @@ class CloudComputerSettings:
             "cloud_url": os.environ.get("AGENT_SERVER_YUNWORK_CLOUD_URL", "").strip().rstrip("/"),
             "cloud_secret": os.environ.get("AGENT_SERVER_YUNWORK_CLOUD_SECRET", ""),
             "utoken_url": os.environ.get("AGENT_SERVER_UTOKEN_URL", "").strip().rstrip("/"),
-            "key_secret": os.environ.get("AGENT_SERVER_UTOKEN_CLOUD_KEY_SECRET", ""),
+            "key_secret": os.environ.get("AGENT_SERVER_AUTH_REVOKE_SECRET", ""),
             "public_origin": os.environ.get("AGENT_SERVER_PUBLIC_ORIGIN", "").strip().rstrip("/"),
         }
         if not all(values.values()):
