@@ -8,7 +8,7 @@
 
 - 云电脑专用 Key 接口改为复用改密通知共享密钥，不再需要单独配置 `AGENT_SERVER_UTOKEN_CLOUD_KEY_SECRET` 和 utoken 的 `YUNCONTROL_CLOUD_KEY_SECRET`，已有部署可删除这两项。
 
-- 云电脑控制服务改为直接在 Linux 云主机运行，通过 `yunwork-cloud/auto.sh` 安装依赖并重启，不再使用 Docker Compose 部署控制服务自身。
+- 云电脑控制服务改为直接在 Linux 云主机运行，通过 `yunwork-cloud/auto.sh` 安装依赖并重启，不再使用 Docker Compose 部署控制服务自身；云主机只需部署 `yunwork-cloud` 目录，日志和 PID 落在该目录内的 `.local-dev/`，不依赖仓库其他文件；Server 与中转站地址、设备显示名可在其 `.env` 配置默认值。
 
 - 安装包发布管理需执行 `v2_59` 迁移，修复旧库无法新增 macOS M/Intel 版本的问题；Linux 不再提供为发布选项，已有记录保留。
 

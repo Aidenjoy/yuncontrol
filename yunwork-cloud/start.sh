@@ -1,14 +1,13 @@
 #!/bin/bash
 # ------------------------------------------------------------------
-# yunwork-cloud 控制服务启动脚本
-# 用法: ./yunwork-cloud/start.sh
+# yunwork-cloud 控制服务启动脚本（在本目录执行，不依赖目录外的任何文件）
+# 用法: ./start.sh
 # ------------------------------------------------------------------
 set -e
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
-ROOT_DIR="$(cd "$APP_DIR/.." && pwd)"
 ENV_FILE="$APP_DIR/.env"
-RUN_DIR="$ROOT_DIR/.local-dev"
+RUN_DIR="$APP_DIR/.local-dev"
 PID_FILE="$RUN_DIR/yunwork-cloud.pid"
 LOG_FILE="$RUN_DIR/logs/yunwork-cloud.log"
 PYTHON="$APP_DIR/.venv/bin/python"

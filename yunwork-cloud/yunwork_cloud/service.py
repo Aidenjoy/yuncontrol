@@ -23,33 +23,38 @@ class CloudError(RuntimeError):
         self.status_code = status_code
 
 
+def validate_origin(value: str) -> str:
+    parsed = urlsplit(value)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.path not in {"", "/"}
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("must be an HTTP(S) origin without credentials, path, query or fragment")
+    return value.rstrip("/")
+
+
 class InstanceCreateRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     user_id: str = Field(alias="userId", min_length=1, max_length=256)
-    display_name: str = Field(alias="displayName", default="云电脑", max_length=80)
-    server_url: str = Field(alias="serverUrl", max_length=2048)
+    display_name: str = Field(alias="displayName", default="", max_length=80)
+    server_url: str = Field(alias="serverUrl", default="", max_length=2048)
     connector_id: str = Field(alias="connectorId", min_length=1, max_length=256)
     connector_token: SecretStr = Field(alias="connectorToken", min_length=20, max_length=4096)
     yunwork_api_key: SecretStr = Field(alias="yunworkApiKey", min_length=10, max_length=4096)
-    api_base_url: str = Field(alias="apiBaseUrl", max_length=2048)
-    auth_base_url: str = Field(alias="authBaseUrl", max_length=2048)
+    api_base_url: str = Field(alias="apiBaseUrl", default="", max_length=2048)
+    auth_base_url: str = Field(alias="authBaseUrl", default="", max_length=2048)
 
     @field_validator("server_url", "api_base_url", "auth_base_url")
     @classmethod
     def validate_origin(cls, value: str) -> str:
-        parsed = urlsplit(value)
-        if (
-            parsed.scheme not in {"http", "https"}
-            or not parsed.hostname
-            or parsed.username
-            or parsed.password
-            or parsed.path not in {"", "/"}
-            or parsed.query
-            or parsed.fragment
-        ):
-            raise ValueError("must be an HTTP(S) origin without credentials, path, query or fragment")
-        return value.rstrip("/")
+        # 空值表示回落到本服务 .env 的默认地址，在 create 时合并校验
+        return validate_origin(value) if value else ""
 
     @field_validator("user_id", "display_name", "connector_id")
     @classmethod
@@ -130,18 +135,26 @@ class InstanceManager:
             raise CloudError("云电脑实例状态不匹配")
         return record
 
-    def _write_environment(self, root: Path, request: InstanceCreateRequest) -> None:
-        insecure = request.api_base_url.startswith("http://") or request.auth_base_url.startswith("http://")
+    def _write_environment(
+        self,
+        root: Path,
+        request: InstanceCreateRequest,
+        *,
+        server_url: str,
+        api_base_url: str,
+        auth_base_url: str,
+    ) -> None:
+        insecure = api_base_url.startswith("http://") or auth_base_url.startswith("http://")
         values = {
-            "AGENT_SERVER_URL": request.server_url,
+            "AGENT_SERVER_URL": server_url,
             "AGENT_CONNECTOR_ID": request.connector_id,
             "AGENT_CONNECTOR_TOKEN": request.connector_token.get_secret_value(),
-            "YUNWORK_API_BASE_URL": request.api_base_url,
-            "YUNWORK_AUTH_BASE_URL": request.auth_base_url,
+            "YUNWORK_API_BASE_URL": api_base_url,
+            "YUNWORK_AUTH_BASE_URL": auth_base_url,
             "YUNWORK_INSECURE": "true" if insecure else "false",
             "YUNWORK_API_KEY": request.yunwork_api_key.get_secret_value(),
-            "YUNWORK_ANYWHERE_SERVER_URL": request.server_url,
-            "YUNWORK_ANYWHERE_WEB_URL": request.server_url,
+            "YUNWORK_ANYWHERE_SERVER_URL": server_url,
+            "YUNWORK_ANYWHERE_WEB_URL": server_url,
             "YUNWORK_ENV": "prod",
         }
         if any("\n" in value or "\r" in value for value in values.values()):
@@ -165,17 +178,29 @@ class InstanceManager:
             data_dir.mkdir(exist_ok=True, mode=0o755)
             if state.exists:
                 await self.docker.remove(container=container, instance_id=instance_id)
+            try:
+                server_url = validate_origin(request.server_url or self.settings.server_url)
+                api_base_url = validate_origin(request.api_base_url or self.settings.api_base_url)
+                auth_base_url = validate_origin(request.auth_base_url or self.settings.auth_base_url)
+            except ValueError as exc:
+                raise CloudError("Server 或中转站地址缺失或无效，请在开通请求或本服务 .env 中配置", 422) from exc
             now = self._now()
             record = InstanceRecord(
                 instanceId=instance_id,
                 userId=request.user_id,
-                displayName=request.display_name or "云电脑",
+                displayName=request.display_name or self.settings.display_name,
                 connectorId=request.connector_id,
                 phase="provisioning",
                 createdAt=existing.createdAt if existing else now,
                 updatedAt=now,
             )
-            self._write_environment(root, request)
+            self._write_environment(
+                root,
+                request,
+                server_url=server_url,
+                api_base_url=api_base_url,
+                auth_base_url=auth_base_url,
+            )
             self._save(root, record)
             try:
                 await self.docker.run(

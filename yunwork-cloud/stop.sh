@@ -1,12 +1,12 @@
 #!/bin/bash
 # ------------------------------------------------------------------
-# yunwork-cloud 控制服务停止脚本
-# 用法: ./yunwork-cloud/stop.sh
+# yunwork-cloud 控制服务停止脚本（在本目录执行）
+# 用法: ./stop.sh
 # ------------------------------------------------------------------
 set -e
 
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-PID_FILE="$ROOT_DIR/.local-dev/yunwork-cloud.pid"
+APP_DIR="$(cd "$(dirname "$0")" && pwd)"
+PID_FILE="$APP_DIR/.local-dev/yunwork-cloud.pid"
 
 # ---- 检查 PID 文件 ------------------------------------------------
 if [ ! -f "$PID_FILE" ]; then

@@ -5,7 +5,7 @@ from pathlib import Path
 from yunwork_cloud.config import Settings
 from yunwork_cloud.docker import ContainerState
 from yunwork_cloud.identity import instance_id_for
-from yunwork_cloud.service import InstanceCreateRequest, InstanceManager
+from yunwork_cloud.service import CloudError, InstanceCreateRequest, InstanceManager
 
 SECRET = "controller-secret-with-at-least-32-characters"
 
@@ -82,6 +82,61 @@ def test_delete_removes_only_the_requested_instance(tmp_path):
         assert (tmp_path / "users" / second["instanceId"] / "instance.json").is_file()
         assert (await manager.get(second["instanceId"]))["phase"] == "running"
         assert (await manager.delete(first["instanceId"]))["phase"] == "disabled"
+
+    asyncio.run(scenario())
+
+
+def test_origins_fall_back_to_env_defaults_and_request_wins(tmp_path):
+    async def scenario():
+        docker = FakeDocker()
+        configured = Settings(
+            control_secret=SECRET,
+            data_root=tmp_path / "users",
+            server_url="https://agent.example.test",
+            api_base_url="https://token.example.test",
+            auth_base_url="https://token.example.test",
+        )
+        manager = InstanceManager(configured, docker)
+        bare = InstanceCreateRequest(
+            userId="fallback-user",
+            connectorId="connector-1",
+            connectorToken="connector-token-that-is-long-enough",
+            yunworkApiKey="sk-test-secret-key",
+        )
+        created = await manager.create(bare)
+        assert created["displayName"] == "云电脑"
+        env = (tmp_path / "users" / created["instanceId"] / "container.env").read_text(encoding="utf-8")
+        assert "AGENT_SERVER_URL=https://agent.example.test\n" in env
+        assert "YUNWORK_API_BASE_URL=https://token.example.test\n" in env
+        assert "YUNWORK_AUTH_BASE_URL=https://token.example.test\n" in env
+
+        override = InstanceCreateRequest(
+            userId="override-user",
+            displayName="云电脑-二号",
+            connectorId="connector-2",
+            connectorToken="connector-token-that-is-long-enough",
+            yunworkApiKey="sk-test-secret-key",
+            serverUrl="https://other.example.test",
+            apiBaseUrl="https://other-token.example.test",
+            authBaseUrl="https://other-token.example.test",
+        )
+        created_override = await manager.create(override)
+        assert created_override["displayName"] == "云电脑-二号"
+        env_override = (tmp_path / "users" / created_override["instanceId"] / "container.env").read_text(
+            encoding="utf-8"
+        )
+        assert "AGENT_SERVER_URL=https://other.example.test\n" in env_override
+        assert "YUNWORK_API_BASE_URL=https://other-token.example.test\n" in env_override
+
+        unconfigured = InstanceManager(
+            Settings(control_secret=SECRET, data_root=tmp_path / "empty-users"), docker
+        )
+        try:
+            await unconfigured.create(bare)
+        except CloudError as exc:
+            assert exc.status_code == 422
+        else:
+            raise AssertionError("expected CloudError when origins are missing everywhere")
 
     asyncio.run(scenario())
 

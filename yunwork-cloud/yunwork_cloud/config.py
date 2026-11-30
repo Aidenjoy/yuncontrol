@@ -14,6 +14,10 @@ class Settings:
     memory: str = "2g"
     cpus: str = "2"
     pids_limit: int = 512
+    server_url: str = ""
+    api_base_url: str = ""
+    auth_base_url: str = ""
+    display_name: str = "云电脑"
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -42,4 +46,8 @@ class Settings:
             memory=os.environ.get("YUNWORK_CLOUD_MEMORY", "2g"),
             cpus=os.environ.get("YUNWORK_CLOUD_CPUS", "2"),
             pids_limit=pids_limit,
+            server_url=os.environ.get("YUNWORK_CLOUD_SERVER_URL", "").strip().rstrip("/"),
+            api_base_url=os.environ.get("YUNWORK_CLOUD_API_BASE_URL", "").strip().rstrip("/"),
+            auth_base_url=os.environ.get("YUNWORK_CLOUD_AUTH_BASE_URL", "").strip().rstrip("/"),
+            display_name=os.environ.get("YUNWORK_CLOUD_DISPLAY_NAME", "云电脑").strip() or "云电脑",
         )
