@@ -30,7 +30,7 @@ test("unknown or missing sections fall back to the overview", () => {
 test("legacy routes map onto sections and the data group mirrors the usage board tabs", () => {
   assert.deepEqual(legacyAdminRoutes, { dashboard: "overview", team: "team", service: "service-general" })
   for (const section of Object.values(legacyAdminRoutes)) assert.ok(adminSections.includes(section), section)
-  assert.deepEqual(adminSections.filter(isAdminDataSection), ["overview", "users", "usage", "devices", "quality"])
+  assert.deepEqual(adminSections.filter(isAdminDataSection), ["overview", "users", "usage", "devices", "connections", "quality"])
   assert.equal(isAdminDataSection("announcements"), false)
   assert.deepEqual(adminSections.filter(isAdminServiceSection), ["service-general", "service-auth", "service-email", "service-info"])
   assert.equal(servicePageKey("service-auth"), "auth")

@@ -2448,6 +2448,53 @@
       "management": "Team & announcements",
       "service": "Service"
     },
+    "connections": {
+      "title": "Connections",
+      "description": "See the Connectors linked to this server; online and offline state refreshes every 30 seconds.",
+      "refresh": "Refresh",
+      "retry": "Retry",
+      "loadFailed": "Failed to load connection state.",
+      "empty": "No Connectors yet.",
+      "emptyFiltered": "No Connectors match this filter.",
+      "filter": {
+        "all": "All",
+        "online": "Online",
+        "offline": "Offline"
+      },
+      "metrics": {
+        "total": "Total Connectors",
+        "online": "Online now",
+        "offline": "Offline now",
+        "hint": "Deleted devices are excluded"
+      },
+      "updatedAt": "Updated {time}",
+      "listTitle": "Connector details",
+      "listHint": "Online means the server currently holds a live connection; offline devices keep their record.",
+      "table": {
+        "status": "Status",
+        "name": "Device",
+        "user": "User",
+        "kind": "Kind",
+        "os": "OS",
+        "lastSeen": "Last seen"
+      },
+      "status": {
+        "online": "Online",
+        "offline": "Offline"
+      },
+      "kind": {
+        "desktop": "Desktop",
+        "cli": "CLI",
+        "unknown": "Unknown"
+      },
+      "os": {
+        "macos": "macOS",
+        "windows": "Windows",
+        "linux": "Linux",
+        "unknown": "Unknown"
+      },
+      "never": "Never connected"
+    },
     "announcements": {
       "description": "Publish or update the announcement shown to every user."
     },

@@ -335,6 +335,14 @@ export type ConnectorListResponse = {
   serverTime: string;
 };
 
+export type AdminConnectorListResponse = {
+  connectors: ConnectorView[];
+  total: number;
+  online: number;
+  offline: number;
+  serverTime: string;
+};
+
 export type ConnectorResponse = {
   connector: ConnectorView;
   serverTime: string;

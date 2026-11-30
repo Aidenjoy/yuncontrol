@@ -5,7 +5,7 @@
  * "management" edits people and announcements; "service" splits the instance
  * configuration into one page per concern.
  */
-export const adminDataSections = ["overview", "users", "usage", "devices", "quality"] as const
+export const adminDataSections = ["overview", "users", "usage", "devices", "connections", "quality"] as const
 export const adminManagementSections = ["team", "announcements", "plugins", "releases"] as const
 export const adminServiceSections = ["service-general", "service-auth", "service-email", "service-info"] as const
 export const adminSections = [...adminDataSections, ...adminManagementSections, ...adminServiceSections] as const

@@ -1,8 +1,9 @@
 "use client"
 
+import { AnnouncementsPage } from "@/components/admin/announcements-page"
+import { ConnectionsPage } from "@/components/admin/connections-page"
 import { PluginsPage } from "@/components/admin/plugins-page"
 import { ReleaseFilesPage } from "@/components/admin/release-files-page"
-import { AnnouncementsPage } from "@/components/admin/announcements-page"
 import { useAuth } from "@/components/auth/auth-context"
 import { OpsDashboardPage } from "@/components/ops-dashboard/ops-dashboard-page"
 import { ServicePage } from "@/components/pages/service-page"
@@ -15,6 +16,7 @@ export function AdminPage() {
   const { me } = useAuth()
   const { adminSection } = useWorkspace()
   if (me?.role !== "admin") return null
+  if (adminSection === "connections") return <ConnectionsPage />
   if (isAdminDataSection(adminSection)) return <OpsDashboardPage tab={adminSection} />
   if (isAdminServiceSection(adminSection)) return <ServicePage section={adminSection} />
   if (adminSection === "team") return <TeamPage />

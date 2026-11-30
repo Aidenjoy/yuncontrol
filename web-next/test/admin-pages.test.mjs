@@ -154,13 +154,36 @@ test('usage board sections come from the route and keep the board header', async
   assert.equal(container.querySelector('[role="tablist"]'), null, 'the in-page tab strip moved to the sidebar')
 })
 
+test('the connections page lists live Connector presence and filters by status', async (t) => {
+  const get = t.mock.method(dashboardApi, 'getAdminConnectors', async () => ({
+    connectors: [
+      { id: 'c1', userId: 'u1', name: '云电脑', connectorKind: 'cli', deviceOs: 'linux', status: 'online', lastSeenAt: '2026-11-30T00:00:00Z', createdAt: '', updatedAt: '' },
+      { id: 'c2', userId: 'u1', name: 'MacBook', connectorKind: 'desktop', deviceOs: 'macos', status: 'offline', lastSeenAt: null, createdAt: '', updatedAt: '' },
+    ],
+    total: 2,
+    online: 1,
+    offline: 1,
+    serverTime: '2026-11-30T00:01:00Z',
+  }))
+  const container = await render(t, h(AdminPage), { section: 'connections' })
+  assert.equal(container.querySelector('h1').textContent, '连接状态')
+  assert.equal(get.mock.calls[0].arguments[0], 'fixture-token')
+  assert.match(container.textContent, /云电脑/)
+  assert.match(container.textContent, /MacBook/)
+  assert.match(container.textContent, /从未连接/)
+  const offlineFilter = [...container.querySelectorAll('button')].find((button) => button.textContent.trim().startsWith('断线'))
+  await act(async () => offlineFilter.click())
+  assert.doesNotMatch(container.textContent, /云电脑/)
+  assert.match(container.textContent, /MacBook/)
+})
+
 test('the administration sidebar lists both groups and navigates by section', async (t) => {
   const container = await render(t, h(AdminSidebar), { section: 'overview', sidebar: true })
   assert.match(container.textContent, /数据/)
   assert.match(container.textContent, /团队与公告/)
   assert.match(container.textContent, /服务/)
   const items = [...container.querySelectorAll('[data-sidebar="menu-button"]')].map((button) => button.textContent.trim())
-  assert.deepEqual(items, ['返回主页', '概览', '用户', '使用量', '设备与 Runtime', '运行质量', '团队', '公告', '插件管理', '文件管理', '常规', '身份认证', '邮件', '服务信息'])
+  assert.deepEqual(items, ['返回主页', '概览', '用户', '使用量', '设备与 Runtime', '连接状态', '运行质量', '团队', '公告', '插件管理', '文件管理', '常规', '身份认证', '邮件', '服务信息'])
   assert.match(container.textContent, /服务/)
   assert.equal(container.querySelector('[aria-current="page"]').textContent.trim(), '概览')
   await act(async () => buttonNamed(container, '团队').click())

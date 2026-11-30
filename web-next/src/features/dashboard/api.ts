@@ -2,6 +2,7 @@ import { assertSessionCreationAccepted } from "@/lib/api/session-creation-result
 import { ApiClient, apiClient, apiPath } from "@/lib/api";
 import { shouldAuthorizeDownloadUrl } from "@/lib/api/download-auth";
 import type {
+  AdminConnectorListResponse,
   ArchiveAllResponse,
   BulkArchiveResponse,
   ArchiveAllScope,
@@ -103,6 +104,10 @@ export class DashboardApi {
 
   getAdminUsageLive(token: string): Promise<UsageLiveResponse> {
     return this.client.get<UsageLiveResponse>("/admin/usage/live", { token });
+  }
+
+  getAdminConnectors(token: string): Promise<AdminConnectorListResponse> {
+    return this.client.get<AdminConnectorListResponse>("/admin/connectors", { token });
   }
 
   listConnectors(token: string): Promise<ConnectorListResponse> {

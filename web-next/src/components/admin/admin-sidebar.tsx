@@ -2,6 +2,7 @@
 
 import {
   Activity,
+  Cable,
   FolderDown,
   Gauge,
   Info,
@@ -31,6 +32,7 @@ const ICONS = {
   users: Users,
   usage: Gauge,
   devices: Laptop,
+  connections: Cable,
   quality: Activity,
   team: UserCog,
   announcements: Megaphone,
@@ -51,6 +53,7 @@ export function AdminSidebar({ contained = false }: { contained?: boolean }) {
   const { adminSection, navigate } = useWorkspace()
 
   const label = (section: AdminSection): string => {
+    if (section === "connections") return t("connections.title")
     if (section === "plugins") return "插件管理"
     if (section === "releases") return t("releases.title")
     if (section === "team") return tTeam("title")

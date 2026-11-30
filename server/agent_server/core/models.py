@@ -137,6 +137,14 @@ class ConnectorListResponse(BaseModel):
     serverTime: str
 
 
+class AdminConnectorListResponse(BaseModel):
+    connectors: list[ConnectorView]
+    total: int
+    online: int
+    offline: int
+    serverTime: str
+
+
 class ProjectSidebarSessionCounts(BaseModel):
     active: int = 0
     archived: int = 0

@@ -2448,6 +2448,53 @@
       "management": "团队与公告",
       "service": "服务"
     },
+    "connections": {
+      "title": "连接状态",
+      "description": "查看连接到本服务器的 Connector，在线与断线状态每 30 秒自动刷新。",
+      "refresh": "刷新",
+      "retry": "重试",
+      "loadFailed": "加载连接状态失败。",
+      "empty": "还没有任何 Connector。",
+      "emptyFiltered": "没有符合筛选条件的 Connector。",
+      "filter": {
+        "all": "全部",
+        "online": "在线",
+        "offline": "断线"
+      },
+      "metrics": {
+        "total": "Connector 总数",
+        "online": "当前在线",
+        "offline": "当前断线",
+        "hint": "不含已删除的设备"
+      },
+      "updatedAt": "更新于 {time}",
+      "listTitle": "Connector 明细",
+      "listHint": "在线状态来自服务器当前保持的连接；断线设备仍保留记录。",
+      "table": {
+        "status": "状态",
+        "name": "设备名称",
+        "user": "所属用户",
+        "kind": "类型",
+        "os": "系统",
+        "lastSeen": "最后在线"
+      },
+      "status": {
+        "online": "在线",
+        "offline": "断线"
+      },
+      "kind": {
+        "desktop": "桌面",
+        "cli": "CLI",
+        "unknown": "未知"
+      },
+      "os": {
+        "macos": "macOS",
+        "windows": "Windows",
+        "linux": "Linux",
+        "unknown": "未知"
+      },
+      "never": "从未连接"
+    },
     "announcements": {
       "description": "发布或更新向所有用户展示的公告。"
     },

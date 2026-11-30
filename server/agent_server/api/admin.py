@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from agent_server.core.auth import hash_password_verifier
 from agent_server.core.models import (
+    AdminConnectorListResponse,
     AdminUserCreateRequest,
     AdminUserListResponse,
     AdminUserUpdateRequest,
@@ -23,6 +24,7 @@ from agent_server.deps import (
 from agent_server.infra.connector_rpc import ConnectorRpcManager
 from agent_server.infra.repositories.facade import Store
 from agent_server.infra.terminal_broker import TerminalBroker
+from agent_server.services.connector_presence import with_effective_connector_statuses
 from agent_server.services.email_delivery import (
     get_email_settings,
     public_email_settings,
@@ -62,6 +64,28 @@ async def update_settings(
     if payload.oauth is not None:
         await db.set_oauth_provider_config(payload.oauth.model_dump(exclude_none=True))
     return await _settings_view(db)
+
+
+# --- connector connections ---------------------------------------------------
+
+
+@router.get("/connectors", response_model=AdminConnectorListResponse)
+async def list_admin_connectors(
+    db: Store = Depends(get_store),
+    manager: ConnectorRpcManager = Depends(get_rpc),
+) -> AdminConnectorListResponse:
+    """List every active connector with its live presence for administrators."""
+    connectors = await with_effective_connector_statuses(
+        manager, await db.list_connectors()
+    )
+    online = sum(1 for connector in connectors if connector.status == "online")
+    return AdminConnectorListResponse(
+        connectors=connectors,
+        total=len(connectors),
+        online=online,
+        offline=len(connectors) - online,
+        serverTime=utc_now(),
+    )
 
 
 # --- user management ---------------------------------------------------------
