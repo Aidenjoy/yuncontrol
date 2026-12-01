@@ -4,6 +4,7 @@ from connector.runtime_protocol import RuntimeProvider
 from connector.runtimes.acp.profiles.antigravity.definition import ANTIGRAVITY
 from connector.runtimes.acp.profiles.codebuddy.definition import CODEBUDDY
 from connector.runtimes.acp.profiles.commandcode.definition import COMMAND_CODE
+from connector.runtimes.acp.profiles.dsh.definition import DSH_ACP
 from connector.runtimes.acp.profiles.hermes.provider import hermes_acp_provider
 from connector.runtimes.acp.profiles.mimo.definition import MIMO
 from connector.runtimes.acp.profiles.minimax.definition import MINIMAX
@@ -22,6 +23,7 @@ def default_runtime_providers() -> tuple[RuntimeProvider, ...]:
         CodexProvider(),
         ClaudeProvider(),
         DshProvider(),
+        AcpAgentProvider(DSH_ACP),
         pi_acp_provider(),
         hermes_acp_provider(),
         AcpAgentProvider(COMMAND_CODE),
