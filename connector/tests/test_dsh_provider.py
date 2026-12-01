@@ -12,6 +12,7 @@ import pytest
 from connector.core import runtime_owner
 from connector.runtime_protocol import (
     RuntimeConfig,
+    RuntimeHostClient,
     RuntimeInvalidRequestError,
     RuntimeUnavailableError,
     RuntimeUpstreamError,
@@ -20,6 +21,9 @@ from connector.runtime_protocol.filesystem import (
     canonical_path,
     filesystem_resource_key,
 )
+from connector.runtime_protocol.supervisor import RuntimeSupervisor
+from connector.runtimes.acp.profiles.dsh.definition import DSH_ACP
+from connector.runtimes.acp.provider import AcpAgentProvider
 from connector.runtimes.dsh import provider_config
 from connector.runtimes.dsh.bridge import client as bridge_client_module
 from connector.runtimes.dsh.bridge import host as bridge_host_module
@@ -36,6 +40,30 @@ from connector.runtimes.providers import default_runtime_providers
 def test_yunwork_is_first_and_dsh_remains_available() -> None:
     assert default_runtime_providers()[0].runtime == "yunwork"
     assert default_runtime_providers()[3].runtime == "dsh"
+
+
+def test_dsh_bridge_is_advertised_while_acp_only_stays_addressable() -> None:
+    """DSH connects through the Bridge; ACP is not offered as a new method."""
+
+    class _NoHost(RuntimeHostClient):
+        @property
+        def connector_id(self) -> str:
+            return "conn_test"
+
+        @property
+        def session_namespace(self) -> str:
+            return "conn_test:dsh:rti_test"
+
+    supervisor = RuntimeSupervisor(
+        providers=(DshProvider(), AcpAgentProvider(DSH_ACP)),
+        host=_NoHost(),
+    )
+
+    advertised = [item.runtime_type for item in asyncio.run(supervisor.discover())]
+
+    assert advertised == ["dsh"]
+    # Existing "dsh-acp" instances keep resolving, they are only unlisted.
+    assert supervisor.provider("dsh-acp").runtime_type == "dsh-acp"
 
 
 def test_dsh_provider_identity_schema_and_validation(tmp_path: Path) -> None:

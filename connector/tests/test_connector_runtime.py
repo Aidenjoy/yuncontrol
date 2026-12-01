@@ -1922,10 +1922,14 @@ def test_connector_runtime_discovers_agent_runtime_inventory() -> None:
 def test_default_runtime_providers_use_new_protocol_providers() -> None:
     providers = default_runtime_providers()
 
+    # "dsh-acp" stays registered so existing instances resolve by type, but the
+    # supervisor no longer advertises it as a way to connect a new DSH runtime.
     assert tuple(provider.runtime for provider in providers) == (
+        "yunwork",
         "codex",
         "claude",
         "dsh",
+        "dsh-acp",
         "pi",
         "hermes",
         "commandcode",
@@ -1935,8 +1939,8 @@ def test_default_runtime_providers_use_new_protocol_providers() -> None:
         "codebuddy",
         "mimo",
     )
-    assert isinstance(providers[0], CodexProvider)
-    assert isinstance(providers[1], ClaudeProvider)
+    assert isinstance(providers[1], CodexProvider)
+    assert isinstance(providers[2], ClaudeProvider)
     assert all(
         provider.__class__.__module__.startswith("connector.runtimes.")
         for provider in providers
