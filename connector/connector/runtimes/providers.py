@@ -13,7 +13,6 @@ from connector.runtimes.acp.profiles.pi.provider import pi_acp_provider
 from connector.runtimes.acp.provider import AcpAgentProvider
 from connector.runtimes.claude.provider import ClaudeProvider
 from connector.runtimes.codex.provider import CodexProvider
-from connector.runtimes.dsh.provider import DshProvider
 from connector.runtimes.yunwork.provider import YunworkProvider
 
 
@@ -22,7 +21,6 @@ def default_runtime_providers() -> tuple[RuntimeProvider, ...]:
         YunworkProvider(),
         CodexProvider(),
         ClaudeProvider(),
-        DshProvider(),
         AcpAgentProvider(DSH_ACP),
         pi_acp_provider(),
         hermes_acp_provider(),

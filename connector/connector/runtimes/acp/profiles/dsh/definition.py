@@ -14,8 +14,8 @@ def _normalize_home(_values, normalized):
 
 DSH_ACP = AcpAgentDefinition(
     runtime_type="dsh-acp",
-    display_name="DeepSeek Harness (ACP)",
-    description="DeepSeek Harness via ACP stdio",
+    display_name="DeepSeek Harness",
+    description="DeepSeek Harness",
     executable=Executable(
         "dsh",
         candidates=(
@@ -27,6 +27,5 @@ DSH_ACP = AcpAgentDefinition(
     check=("--profile", "acp", "--help"),
     settings=(PathSetting("dshHome", "DSH Home", "DSH_HOME"),),
     normalize_config=_normalize_home,
-    # The experimental provider only manages sessions created through ACP.
-    native_inventory=False,
+    native_inventory=True,
 )

@@ -1,3 +1,4 @@
+import { createClientId } from "@/lib/id"
 import type { PlanningCreationIntent } from "@/generated/runtime-workflows/v1_2/creation-request"
 import { apiClient } from "@/lib/api"
 import type { InlineAttachmentRef } from "./types"
@@ -38,7 +39,7 @@ export const workflowApi = {
   respond: (token: string, operation: WorkflowView, interaction: WorkflowInteraction, actionId: string, input?: RuntimeDialogValue) =>
     apiClient.post<{ disposition: string }>(`/runtime-workflows/${operation.kind}/${encodeURIComponent(operation.id)}/responses`, {
       interactionId: interaction.interactionId, requestRevision: interaction.requestRevision, ownerGeneration: interaction.ownerGeneration,
-      responseOperationId: crypto.randomUUID(), actionId, ...(input === undefined ? {} : { input }),
+      responseOperationId: createClientId("workflow"), actionId, ...(input === undefined ? {} : { input }),
     }, { token }),
-  cancel: (token: string, operation: WorkflowView) => apiClient.post<WorkflowView>(`/runtime-workflows/${operation.kind}/${encodeURIComponent(operation.id)}/cancel`, { operationId: crypto.randomUUID() }, { token }),
+  cancel: (token: string, operation: WorkflowView) => apiClient.post<WorkflowView>(`/runtime-workflows/${operation.kind}/${encodeURIComponent(operation.id)}/cancel`, { operationId: createClientId("workflow") }, { token }),
 }

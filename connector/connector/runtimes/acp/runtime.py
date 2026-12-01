@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+from pathlib import Path
+
 from connector.runtime_protocol import AgentRuntime
 from connector.runtime_protocol.errors import (
     RuntimeInvalidRequestError,
@@ -26,7 +29,8 @@ from connector.runtime_protocol.workflows import RuntimeWorkflowResult
 
 from .application.agent_capabilities import AgentCapabilities
 from .composition import build_services
-from .domain.definitions import AcpError, PromptRejectedBeforeDispatch
+from .domain.definitions import AcpError, PromptRejectedBeforeDispatch, Workspace
+from .domain.sessions import SessionBinding
 
 
 class AcpRuntime(AgentRuntime):
@@ -84,7 +88,48 @@ class AcpRuntime(AgentRuntime):
         return self.config
 
     async def get_session_configuration(self, session_id):
+        await self._attach_dsh_session(session_id)
         return self._configuration_view(session_id)
+
+    async def _attach_dsh_session(self, session_id, external_session_id=None):
+        """Resume an inventoried DSH session before model selection or sending."""
+        if self.config.runtime != "dsh-acp":
+            return
+        native = self.app.store.get("native_inventory", session_id)
+        if native is not None:
+            if external_session_id is not None and external_session_id != native["sessionId"]:
+                raise RuntimeInvalidRequestError("原生会话身份不匹配。")
+            cwd = Path(native.get("cwd") or "")
+            if not cwd.is_absolute() or not cwd.is_dir():
+                raise RuntimeInvalidRequestError("原生会话的工作目录不可用。")
+            history = await self._read_dsh_history(session_id, native["sessionId"])
+            # Concurrent snapshot and configuration requests share one binding.
+            if self.app.store.get("binding", session_id) is None:
+                with self.app.store.transaction():
+                    for item in history:
+                        self.app.store.put("projection", item["id"], item)
+                    self.app.store.delete("native_inventory", session_id)
+                    self.app._save_binding(SessionBinding(
+                        session_id, self.profile.id, self.launch.release_id,
+                        Workspace(str(cwd), str(cwd.resolve())), "", "",
+                        agent_session_id=native["sessionId"],
+                        attachment="recovery_required",
+                    ))
+        binding = self.app.store.get("binding", session_id)
+        if binding is not None:
+            if external_session_id is not None and external_session_id != binding["agent_session_id"]:
+                raise RuntimeInvalidRequestError("原生会话身份不匹配。")
+            if session_id not in self.app.sessions:
+                await self.app.recover(session_id)
+
+    async def _read_dsh_history(self, session_id, native_id):
+        """Read the transcript without taking ownership of the native session."""
+        from .profiles.dsh.history import read_timeline
+
+        return await asyncio.to_thread(
+            read_timeline, Path(self.config.values["dshHome"]).expanduser(),
+            native_id, session_id,
+        )
 
     def _configuration_view(self, session_id):
         self.app.store.require("binding", session_id)
@@ -215,6 +260,7 @@ class AcpRuntime(AgentRuntime):
         })
 
     async def get_session_capabilities(self, session_id, external_session_id=None):
+        await self._attach_dsh_session(session_id, external_session_id)
         return self._session_capabilities(session_id)
 
     def _session_capabilities(self, session_id):
@@ -436,6 +482,7 @@ class AcpRuntime(AgentRuntime):
         )
 
     async def list_scoped_model_catalog(self, session_id, query=None, limit=100):
+        await self._attach_dsh_session(session_id)
         from dataclasses import replace
 
         from .domain.catalogs import model_catalog
@@ -461,7 +508,8 @@ class AcpRuntime(AgentRuntime):
                 with self.app.store.transaction():
                     self.app.store.put("native_inventory", key, native)
                 rows.append(SessionMeta(session_id=key, external_session_id=native["sessionId"],
-                    runtime=self.config.runtime, cwd=native.get("cwd"), title=native.get("title"), metadata={"readOnly": True}))
+                    runtime=self.config.runtime, cwd=native.get("cwd"), title=native.get("title"),
+                    metadata={"readOnly": self.config.runtime != "dsh-acp"}))
         return tuple(rows[:limit])
 
     async def get_session_state(self, session_id, external_session_id=None):
@@ -493,6 +541,20 @@ class AcpRuntime(AgentRuntime):
     ):
         native = self.app.store.get("native_inventory", session_id)
         if native:
+            if self.config.runtime == "dsh-acp":
+                if external_session_id is not None and external_session_id != native["sessionId"]:
+                    raise RuntimeInvalidRequestError("原生会话身份不匹配。")
+                rows = await self._read_dsh_history(session_id, native["sessionId"])
+                return RuntimeTimelineSnapshot(
+                    session_id=session_id, external_session_id=native["sessionId"],
+                    runtime=self.config.runtime, complete=False,
+                    items=tuple(RuntimeTimelineItem(
+                        id=row["id"], session_id=session_id, type=row["type"],
+                        role=row["role"], status=row["status"], order_seq=row["orderSeq"],
+                        content_hash=row["contentHash"], revision=row["revision"],
+                        content=row["content"], source=row["source"],
+                    ) for row in rows[-(limit or 1000):]),
+                )
             client = await self.app.inventory_client()
             replay = await client.extension("aa/read_history", {"sessionId": native["sessionId"]})
             projection = self.app.projection_factory(session_id, "native:" + native["sessionId"])
@@ -567,6 +629,7 @@ class AcpRuntime(AgentRuntime):
         client_message_id=None,
         cwd=None,
     ):
+        await self._attach_dsh_session(session_id, external_session_id)
         if (
             external_session_id
             != self.app.store.require("binding", session_id)["agent_session_id"]

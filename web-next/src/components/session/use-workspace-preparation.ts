@@ -1,4 +1,5 @@
 "use client"
+import { createClientId } from "@/lib/id"
 import { runtimeFailureOf, type RuntimeFailure } from "@/lib/runtime-error-text"
 import * as React from "react"
 import { workflowApi, type RuntimeDialogValue, type WorkflowInteraction, type WorkflowView } from "@/features/dashboard/runtime-workflows"
@@ -28,7 +29,7 @@ export function useWorkspacePreparation(token: string | undefined, target: strin
     try {
       const body = await resolve()
       if (version !== generation.current) return
-      const value = await workflowApi.prepare(token, { ...body, clientPreparationId: crypto.randomUUID() })
+      const value = await workflowApi.prepare(token, { ...body, clientPreparationId: createClientId("prepare") })
       if (version === generation.current) setOperation(value)
     } catch (reason) { if (version === generation.current) setError(runtimeFailureOf(reason)) }
     finally { if (version === generation.current) { busy.current = false; setPending(false) } }
