@@ -1,9 +1,10 @@
 """云大师Agent的独立发现、资源声明与优先排序，不替换 DSH Provider。"""
 from dataclasses import replace
+from typing import Any, Mapping
 
 from connector.core import runtime_owner
 from connector.runtime_protocol import RuntimeResourceClaim, RuntimeSourceKey
-from connector.runtime_protocol.filesystem import filesystem_resource_key
+from connector.runtime_protocol.filesystem import canonical_path, filesystem_resource_key
 from connector.runtimes.dsh import discovery, provider_config
 from connector.runtimes.dsh.provider import DshProvider
 
@@ -24,7 +25,7 @@ class YunworkProvider(DshProvider):
     def __init__(self, discoverer=None, prober=None):
         """选择独立发现器，同时允许注入离线探测用于验证。"""
         super().__init__(discoverer=discoverer or discover, prober=prober or probe)
-        self._last_values["dshHome"] = str(runtime_owner.system_home() / ".yunwork")
+        self._last_values["dshHome"] = self._data_home({})
 
     @property
     def runtime(self):
@@ -54,21 +55,24 @@ class YunworkProvider(DshProvider):
         descriptor = await super().discover()
         return replace(descriptor, recommended=True, recommendation_rank=0)
 
+    def _data_home(self, values: Mapping[str, Any]) -> str:
+        """Resolve YunWork's directory independently of the original DSH host."""
+        configured = values.get("dshHome")
+        if isinstance(configured, str):
+            return canonical_path(configured)
+        return canonical_path(runtime_owner.system_home() / ".yunwork")
+
     def _config_schema(self):
         schema = super()._config_schema()
         properties = schema.schema["properties"]
         properties["dshHome"] = {**properties["dshHome"], "title": "云大师Agent数据目录",
             "description": "可选的云大师Agent独立数据目录；连接固定使用 ~/.agents-anywhere/yunwork-bridge。"}
-        return replace(schema, defaults={**schema.defaults, "dshHome": self._last_values.get("dshHome", str(runtime_owner.system_home() / ".yunwork"))})
-
-    async def validate_config(self, values):
-        """为实例补齐独立数据目录，同时沿用 DSH 的配置校验。"""
-        return await super().validate_config({"dshHome": str(runtime_owner.system_home() / ".yunwork"), **values})
+        return schema
 
     def resource_claims(self, config):
         """独立声明资源，避免占用 DSH Bridge 或合并会话来源。"""
         endpoint = str(provider_config.endpoint_path("yunwork"))
-        home = str(provider_config.dsh_home(dict(config.values)))
+        home = self._data_home(config.values)
         return (
             RuntimeResourceClaim(kind="dsh_home", key=filesystem_resource_key(home), label="云大师Agent数据目录"),
             RuntimeResourceClaim(kind="yunwork_bridge_endpoint", key=filesystem_resource_key(endpoint), label="云大师Agent Bridge"),

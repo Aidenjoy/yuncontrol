@@ -140,10 +140,16 @@ class DshProvider(RuntimeProvider):
                 exc.__class__.__name__,
             )
 
+    def _data_home(self, values: Mapping[str, Any]) -> str:
+        """Resolve the original DSH instance's data directory."""
+        return str(provider_config.dsh_home(dict(values)))
+
     def _config_schema(self) -> RuntimeConfigSchema:
+        """Expose the effective home so the configuration form shows the startup default."""
         schema = provider_config.dsh_config_schema()
         field = self._preset_catalog.get("configField")
         defaults = provider_config.default_config_values()
+        defaults["dshHome"] = self._data_home(defaults)
         if isinstance(field, dict):
             schema["properties"]["defaultAgentPreset"] = dict(field)
             if isinstance(field.get("default"), str):
@@ -186,6 +192,7 @@ class DshProvider(RuntimeProvider):
                 f"dsh config is invalid at {path or '/'}: {errors[0].message}"
             )
         normalized = provider_config.normalized_config_values(raw)
+        normalized["dshHome"] = self._data_home(normalized)
         result = await self._prober(normalized)
         self._remember(result)
         # Offline is temporary, not an invalid configuration. The runtime owns
@@ -233,8 +240,7 @@ class DshProvider(RuntimeProvider):
         self,
         config: RuntimeConfig,
     ) -> tuple[RuntimeResourceClaim, ...]:
-        values = dict(config.values)
-        dsh_home = str(provider_config.dsh_home(values))
+        dsh_home = self._data_home(config.values)
         endpoint = str(provider_config.endpoint_path())
         return (
             RuntimeResourceClaim(

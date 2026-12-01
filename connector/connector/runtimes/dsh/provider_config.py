@@ -44,7 +44,7 @@ def dsh_config_schema() -> dict[str, Any]:
                 "type": "string",
                 "minLength": 1,
                 "title": "DSH home",
-                "description": "Optional absolute DSH_HOME of the DSH host; it identifies its sessions. The bridge endpoint is always read from ~/.agents-anywhere/dsh-bridge.",
+                "description": "Absolute data directory of the DSH host. When managed by YunWork, plain DSH defaults to ~/.dsh.",
             },
             "startupTimeoutMs": {
                 **positive_timeout,
