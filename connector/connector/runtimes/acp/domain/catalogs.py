@@ -4,6 +4,7 @@ import json
 
 from connector.runtime_protocol.models import (
     RuntimeModelCatalog,
+    RuntimeModelGroup,
     RuntimeModelItem,
     RuntimeReasoningItem,
 )
@@ -43,6 +44,11 @@ def model_catalog(snapshot, runtime: str) -> RuntimeModelCatalog:
             id=value["value"],
             title=value["name"],
             selection_id=value["value"],
+            description=value.get("description"),
+            group=RuntimeModelGroup(id=group["group"], title=group["name"])
+            if isinstance(group.get("group"), str) and isinstance(group.get("name"), str)
+            else None,
+            default=value["value"] == option.get("currentValue"),
             reasoning_items=tuple(
                 RuntimeReasoningItem(
                     id=effort["value"],

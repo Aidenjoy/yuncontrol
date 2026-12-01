@@ -665,7 +665,12 @@ class SessionService:
                 return self.inventory_context["client"]
             context = self._new_context("inventory", Workspace(str(self.root), str(self.root)))
             try:
-                await context["client"].start(self.launch, str(self.root))
+                launch = (
+                    await self.launch_for_session("inventory")
+                    if self.runtime_type == "dsh-acp" and self.launch_for_session
+                    else self.launch
+                )
+                await context["client"].start(launch, str(self.root))
                 self.inventory_context = context
                 self._job(self._watch(context, context["client"].process.process))
                 return context["client"]

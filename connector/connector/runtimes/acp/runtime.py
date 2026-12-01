@@ -72,6 +72,9 @@ class AcpRuntime(AgentRuntime):
 
     @property
     def sync_mode(self):
+        """Scan native DSH sessions as well as publishing live ACP events."""
+        if self.config.runtime == "dsh-acp":
+            return "polling"
         return "events"
 
     async def start(self):
@@ -507,9 +510,12 @@ class AcpRuntime(AgentRuntime):
                 key = "acp_native_" + fingerprint([self.config.runtime_id, native["sessionId"]])[:40]
                 with self.app.store.transaction():
                     self.app.store.put("native_inventory", key, native)
+                metadata = {"readOnly": self.config.runtime != "dsh-acp"}
+                if self.config.runtime == "dsh-acp":
+                    metadata["sync"] = {"requires_timeline_sync": True}
                 rows.append(SessionMeta(session_id=key, external_session_id=native["sessionId"],
                     runtime=self.config.runtime, cwd=native.get("cwd"), title=native.get("title"),
-                    metadata={"readOnly": self.config.runtime != "dsh-acp"}))
+                    metadata=metadata))
         return tuple(rows[:limit])
 
     async def get_session_state(self, session_id, external_session_id=None):
