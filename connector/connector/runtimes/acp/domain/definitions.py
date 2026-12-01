@@ -16,6 +16,10 @@ class PromptRejectedBeforeDispatch(AcpError):
     """A local adapter refused input before invoking the Agent prompt method."""
 
 
+class AcceptedPromptFailed(AcpError):
+    """The Agent admitted the message but reported that its turn failed."""
+
+
 def fingerprint(value: Any) -> str:
     return hashlib.sha256(
         json.dumps(

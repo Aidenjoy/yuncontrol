@@ -9,7 +9,8 @@ from pathlib import Path
 from connector.core import runtime_owner
 
 from ...domain.agents import AcpAgentDefinition, Executable, PathSetting
-from ...domain.definitions import AcpError
+from ...domain.definitions import AcceptedPromptFailed, AcpError
+from ...domain.dialect import AcpDialect
 from ...infrastructure.launch import local_launch
 
 # Import model providers only. Desktop UI, integrations and automations stay in Desktop.
@@ -18,6 +19,47 @@ DESKTOP_MODEL_PLUGINS = {
     "llm-pi-ai": "@deepseek-ai/dsh-llm-pi-ai",
     "llm-xdpool": "dsh-xdpool",
 }
+
+
+class DshDialect(AcpDialect):
+    """Translate DSH's explicit terminal turn error into an accepted failure."""
+
+    def classify_error(self, error: Exception, phase: str) -> AcpError | None:
+        if phase != "prompt" or not str(error).startswith("turn failed:"):
+            return None
+        detail = str(error).lower()
+        if "api key" in detail or "credential" in detail:
+            return AcceptedPromptFailed(
+                "dsh_model_credential_missing",
+                "DSH 已收到消息，但当前模型缺少有效凭据。请选择原版 DSH 中可用的模型。",
+            )
+        return AcceptedPromptFailed("dsh_turn_failed", "DSH 已收到消息，但执行失败。请检查原版 DSH 的模型和连接。")
+
+
+async def apply_desktop_model_default(client, result, home):
+    """Use the desktop's selected model when it is offered by the new ACP session."""
+    import yaml
+
+    path = Path(home).expanduser() / "profiles" / "desktop" / "cordis.patch.yml"
+    if not path.is_file():
+        return result
+    for row in yaml.safe_load(path.read_text(encoding="utf-8")) or []:
+        if not isinstance(row, dict) or row.get("id") != "agent-default-model":
+            continue
+        config = row.get("config") or {}
+        provider, model = config.get("provider"), config.get("model")
+        if not isinstance(provider, str) or not isinstance(model, str):
+            break
+        selected = json.dumps([provider, model], ensure_ascii=False, separators=(",", ":"))
+        for option in result.get("configOptions", []):
+            if option.get("category") != "model" or option.get("currentValue") == selected:
+                continue
+            if any(value.get("value") == selected
+                   for group in option.get("options", [])
+                   for value in group.get("options", [group])):
+                return {**result, **await client.configure(result["sessionId"], option["id"], selected)}
+        break
+    return result
 
 
 def desktop_model_launch(definition, values, root: Path):
@@ -109,6 +151,7 @@ DSH_ACP = AcpAgentDefinition(
     check=("--profile", "acp", "--help"),
     settings=(PathSetting("dshHome", "DSH Home", "DSH_HOME"),),
     normalize_config=_normalize_home,
+    dialect=lambda _context: DshDialect(),
     prepare_launch=_prepare_launch,
     native_inventory=True,
 )

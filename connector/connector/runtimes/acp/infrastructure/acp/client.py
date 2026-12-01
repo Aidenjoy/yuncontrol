@@ -317,6 +317,9 @@ class AgentClient:
             try:
                 result = await self.send_prompt(session_id, text, operation_id, blocks)
             except RequestError as error:
+                mapped = self.dialect.classify_error(error, "prompt")
+                if mapped is not None:
+                    raise mapped from error
                 if self.callbacks.failure is not None or not self.dialect.prompt_cancelled(session_id, error):
                     raise
                 result = {"stopReason": "cancelled"}

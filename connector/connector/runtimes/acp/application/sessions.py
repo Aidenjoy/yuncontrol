@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ..domain.definitions import (
+    AcceptedPromptFailed,
     AcpError,
     PromptRejectedBeforeDispatch,
     Workspace,
@@ -367,6 +368,12 @@ class SessionService:
             process = context["client"].process.process
             self._job(self._watch(context, process))
             result = await self.preparation_driver.prepare(context)
+            if self.runtime_type == "dsh-acp" and not result.get("deferred"):
+                from ..profiles.dsh.definition import apply_desktop_model_default
+
+                result = await apply_desktop_model_default(
+                    context["client"], result, dict(launch.environment)["DSH_HOME"]
+                )
             known = context.get("provisionalAgentSessionId")
             if known and known != result["sessionId"]:
                 raise AcpError(
@@ -792,6 +799,7 @@ class SessionService:
     async def _run_prompt(self, context, operation, content, creation_id, blocks=None):
         failed = False
         stop_reason = None
+        accepted_failure = None
         try:
             if context["closing"]:
                 operation = operation.reject_before_dispatch()
@@ -815,6 +823,10 @@ class SessionService:
         except PromptRejectedBeforeDispatch as error:
             operation = operation.reject("adapter_rejected_before_dispatch", failure={"code": error.code, "message": str(error)})
             stop_reason = "refusal"
+        except AcceptedPromptFailed as error:
+            # DSH explicitly reported a terminal error after admitting the turn.
+            operation = operation.accept("agent_turn_failed_after_admission")
+            accepted_failure = error
         except Exception:  # noqa: BLE001 -- v1 errors do not establish pre-insertion rejection
             failed = True
             operation = operation.lose_connection()
@@ -866,7 +878,7 @@ class SessionService:
                             "outcome": "cancelled"
                             if stop_reason == "cancelled"
                             else "failed"
-                            if failed or operation.message_accepted is False
+                            if failed or accepted_failure or operation.message_accepted is False
                             else "completed",
                             "metadata": {
                                 "sourceEventId": fingerprint(
@@ -875,6 +887,17 @@ class SessionService:
                             },
                         },
                     )
+                    if accepted_failure is not None:
+                        self._emit("notice.upsert", {
+                            "noticeId": fingerprint([session_id, operation.operation_id, "failure"]),
+                            "sessionId": session_id,
+                            "type": "notification",
+                            "title": "DSH 执行失败",
+                            "message": str(accepted_failure),
+                            "severity": "error",
+                            "status": "open",
+                            "metadata": {"code": accepted_failure.code},
+                        })
             if failed:
                 await self._close_context(context)
             elif (

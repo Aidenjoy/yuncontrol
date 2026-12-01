@@ -37,6 +37,8 @@ def read_timeline(home: Path, native_id: str, session_id: str) -> list[dict]:
                     continue
                 role = kind.split("/", 1)[0]
                 message = event["data"] if role == "user" else event["data"]["message"]
+                if role == "user" and (message.get("source") or {}).get("kind") == "runtime-context":
+                    continue
                 blocks = message.get("content", [])
                 body = blocks if isinstance(blocks, str) else "".join(
                     block["text"] for block in blocks

@@ -496,7 +496,9 @@ class AcpRuntime(AgentRuntime):
     async def list_sessions(self, limit=100, cursor=None, force=False):
         from .domain.definitions import fingerprint
         rows = [SessionMeta(session_id=row["session_id"], external_session_id=row["agent_session_id"],
-                runtime=self.config.runtime, cwd=row["workspace"]["registered_path"])
+                runtime=self.config.runtime, cwd=row["workspace"]["registered_path"],
+                metadata={"sync": {"requires_timeline_sync": True}}
+                if self.config.runtime == "dsh-acp" else {})
                 for row in self.app.store.values("binding")]
         if not self.profile.native_inventory:
             return tuple(rows[:limit])
@@ -546,21 +548,9 @@ class AcpRuntime(AgentRuntime):
         self, session_id, external_session_id=None, limit=None
     ):
         native = self.app.store.get("native_inventory", session_id)
+        if self.config.runtime == "dsh-acp":
+            return await self._dsh_session_snapshot(session_id, external_session_id, limit)
         if native:
-            if self.config.runtime == "dsh-acp":
-                if external_session_id is not None and external_session_id != native["sessionId"]:
-                    raise RuntimeInvalidRequestError("原生会话身份不匹配。")
-                rows = await self._read_dsh_history(session_id, native["sessionId"])
-                return RuntimeTimelineSnapshot(
-                    session_id=session_id, external_session_id=native["sessionId"],
-                    runtime=self.config.runtime, complete=False,
-                    items=tuple(RuntimeTimelineItem(
-                        id=row["id"], session_id=session_id, type=row["type"],
-                        role=row["role"], status=row["status"], order_seq=row["orderSeq"],
-                        content_hash=row["contentHash"], revision=row["revision"],
-                        content=row["content"], source=row["source"],
-                    ) for row in rows[-(limit or 1000):]),
-                )
             client = await self.app.inventory_client()
             replay = await client.extension("aa/read_history", {"sessionId": native["sessionId"]})
             projection = self.app.projection_factory(session_id, "native:" + native["sessionId"])
@@ -594,6 +584,25 @@ class AcpRuntime(AgentRuntime):
                 sorted(items, key=lambda item: item.order_seq)[-(limit or 1000) :]
             ),
             complete=False,
+        )
+
+    async def _dsh_session_snapshot(self, session_id, external_session_id, limit):
+        """Read native chat for both discovered and already-bound DSH sessions."""
+        native = self.app.store.get("native_inventory", session_id)
+        binding = self.app.store.get("binding", session_id)
+        native_id = native["sessionId"] if native else (binding or {}).get("agent_session_id")
+        if external_session_id is not None and native_id != external_session_id:
+            raise RuntimeInvalidRequestError("原生会话身份不匹配。")
+        rows = await self._read_dsh_history(session_id, native_id) if native_id else []
+        return RuntimeTimelineSnapshot(
+            session_id=session_id, external_session_id=native_id,
+            runtime=self.config.runtime, complete=False,
+            items=tuple(RuntimeTimelineItem(
+                id=row["id"], session_id=session_id, type=row["type"],
+                role=row["role"], status=row["status"], order_seq=row["orderSeq"],
+                content_hash=row["contentHash"], revision=row["revision"],
+                content=row["content"], source=row["source"],
+            ) for row in (rows[-limit:] if limit else rows)),
         )
 
     async def get_session_notices(self, session_id, external_session_id=None):
