@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 import sys
 import threading
 from pathlib import Path
@@ -18,6 +19,7 @@ from typing import Any
 
 from connector.control import ConnectorController
 from connector.core import runtime_owner
+from connector.core.runtime_owner import ConnectorAlreadyRunningError
 from connector.logging import install_rpc_log_sink, logger
 from connector.mesh.control import ControlEvents, ControlService
 from connector.mesh.hub import HOST_ROLE, LocalHub, set_local_hub
@@ -45,8 +47,10 @@ async def mount_host_services(hub: LocalHub, *services: object) -> None:
     dsh_host = None
     bridge: tuple[object, ...] = ()
     try:
-        dsh_host = host_for(hub)
-        bridge = (dsh_host.service(),)
+        # A product Connector must not publish another product's discovery file.
+        if not os.environ.get("AA_CONNECTOR_SCOPE", "").strip() or provider_config.runtime_type() == "dsh":
+            dsh_host = host_for(hub)
+            bridge = (dsh_host.service(),)
     except Exception as exc:  # noqa: BLE001 - DSH is optional; control/logs still start
         logger.warning(
             "DSH bridge could not be prepared error_type={} error={}",
@@ -113,18 +117,27 @@ async def serve_host(
 ) -> None:
     loop = asyncio.get_running_loop()
     events = ControlEvents()
-    logs = open_log_hub(runtime_owner.system_home() / ".agents-anywhere" / "logs")
     controller = ConnectorController(config_path=config_path, notifier=events.notify)
+    owns_scope = True
+    if os.environ.get("AA_CONNECTOR_SCOPE", "").strip():
+        try:
+            # Reserve before publishing: a refused child must not replace the
+            # live owner's Bridge discovery or append to its durable journal.
+            controller.acquire_ownership()
+        except ConnectorAlreadyRunningError:
+            owns_scope = False
+    logs = open_log_hub(runtime_owner.runtime_directory() / "logs" if owns_scope else None)
     log_sink = install_rpc_log_sink(logs.notify, level="DEBUG" if debug else "INFO", remove_default_sink=True)
     hub = LocalHub()
     set_local_hub(hub)
     try:
         await hub.start()
-        await mount_host_services(
-            hub,
-            ControlService(controller, events, loop),
-            LogsService(logs),
-        )
+        services = (ControlService(controller, events, loop), LogsService(logs))
+        if owns_scope:
+            await mount_host_services(hub, *services)
+        else:
+            # Keep the RPC error contract so existing Hosts can display conflict.
+            await hub.mount(*services)
         output = stdout if stdout is not None else sys.stdout
         output.write(json.dumps(ready_message(hub)) + "\n")
         output.flush()

@@ -30,6 +30,7 @@ from connector.runtime_protocol.model_probe import ModelProbeResult
 from connector.runtime_protocol.models import RuntimeConfig, RuntimeInventoryItem
 from connector.runtime_protocol.protocol import AgentRuntime
 from connector.runtime_protocol.provider import RuntimeProvider
+from connector.runtime_protocol.resource_lease import RuntimeResourceLease
 from connector.runtime_protocol.supervisor_models import (
     MISSING,
     RuntimeLifecycleStatus,
@@ -68,6 +69,7 @@ class RuntimeSupervisor:
         self._locks: dict[str, asyncio.Lock] = {}
         self._entries_guard = asyncio.Lock()
         self._resource_lock = asyncio.Lock()
+        self._resource_leases: dict[str, RuntimeResourceLease] = {}
 
     @property
     def runtimes(self) -> tuple[str, ...]:
@@ -424,6 +426,10 @@ class RuntimeSupervisor:
         native_runtime: AgentRuntime | None = None
         bound_runtime: RuntimeInstance | None = None
         try:
+            # Independent Connectors may coexist, but native homes remain exclusive.
+            resource_lease = RuntimeResourceLease(claims)
+            resource_lease.claim()
+            self._resource_leases[instance.runtime_id] = resource_lease
             prepare_host = getattr(self._host, "prepare_runtime_host", None)
             storage_host = await prepare_host(instance.runtime_id) if callable(prepare_host) else self._host
             scoped_host = RuntimeInstanceHost(
@@ -438,13 +444,17 @@ class RuntimeSupervisor:
                 native_runtime=native_runtime,
             )
             await bound_runtime.start()
-        except Exception as exc:
+        except BaseException as exc:
             cleanup_error = await self._stop_runtime_after_failed_start(
                 entry.provider,
                 native_runtime,
             )
             retained_runtime = bound_runtime or native_runtime
             cleanup_failed = cleanup_error is not None and retained_runtime is not None
+            if not cleanup_failed:
+                lease = self._resource_leases.pop(instance.runtime_id, None)
+                if lease is not None:
+                    lease.release()
             await self._set_entry(
                 instance.runtime_id,
                 runtime=retained_runtime if cleanup_failed else None,
@@ -616,6 +626,9 @@ class RuntimeSupervisor:
     async def _stop_locked(self, runtime_id: str) -> None:
         entry = self._entry(runtime_id)
         if entry.runtime is None:
+            lease = self._resource_leases.pop(runtime_id, None)
+            if lease is not None:
+                lease.release()
             await self._set_entry(
                 runtime_id,
                 status="stopped",
@@ -631,6 +644,9 @@ class RuntimeSupervisor:
         except Exception as exc:
             await self._set_entry(runtime_id, status="error", error=error_payload(exc))
             raise
+        lease = self._resource_leases.pop(runtime_id, None)
+        if lease is not None:
+            lease.release()
         await self._set_entry(
             runtime_id,
             runtime=None,

@@ -85,7 +85,8 @@ class LocalEndpoint:
 
 
 def router_directory() -> Path:
-    return runtime_owner.system_home() / ".agents-anywhere" / "router"
+    """Keep control sockets and Router credentials within the Connector scope."""
+    return runtime_owner.runtime_directory() / "router"
 
 
 def _api_key(role: str) -> tuple[str, str]:
@@ -175,7 +176,12 @@ class LocalHub:
             return LocalEndpoint(pipe=f"agents-anywhere-{self.instance_id}")
         path = self.directory / f"{self.instance_id}.sock"
         if len(str(path.absolute()).encode()) > _UNIX_PATH_LIMIT:
-            self.directory = Path(tempfile.gettempdir()) / f"agents-anywhere-{os.getuid()}"
+            # Long product paths still need independent logs/auth directories.
+            scope = hashlib.sha256(str(self.directory.resolve()).encode()).hexdigest()[:12]
+            if os.environ.get("AA_CONNECTOR_SCOPE", "").strip():
+                self.directory = Path("/tmp") / f"agents-anywhere-{os.getuid()}" / scope
+            else:
+                self.directory = Path(tempfile.gettempdir()) / f"agents-anywhere-{os.getuid()}"
             path = self.directory / f"{self.instance_id}.sock"
         return LocalEndpoint(unix_path=path)
 

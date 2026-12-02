@@ -55,6 +55,7 @@
 
 ```
 GET /api/v2/releases/latest
+GET /api/v2/releases/latest?type=yuncanvas-macos-arm64
 GET /api/v2/releases/latest?platform=desktop-macos-arm64
 GET /api/v2/releases/lates?type=android
 ```
@@ -114,3 +115,5 @@ GET /api/v2/releases/check?platform=desktop-macos-arm64&currentVersion=2.1.0
 已执行过早期 v2_58 的数据库可能仍只允许 `desktop-macos`，新代码提交 M/Intel 标识时会被检查约束拒绝。必须执行新增 v2_59 迁移，不能靠修改已经执行过的 v2_58 修复。迁移允许两种架构标识，保留旧记录，并将有效记录唯一约束统一为按 platform 唯一；如同平台已有多条有效记录则明确停止，不自动删除。
 
 macOS M 系列和 Intel 可各保存一条相同版本号（如 2.0.25），平台之间互不冲突；同平台升级编辑原记录。Linux 不再出现在新增选项或公开版本查询中，现有记录不物理删除。后端仅将已知唯一约束冲突转换为“平台已有版本”，不会再把检查约束或主键错误误报为版本重复。
+
+YunCanvas 使用独立的平台类型 `yuncanvas-windows`、`yuncanvas-macos-arm64`、`yuncanvas-macos-x64`。通过管理员发布接口登记并上架对应安装包后，客户端可按 `type` 查询。

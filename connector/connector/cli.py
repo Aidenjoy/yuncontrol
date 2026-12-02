@@ -228,7 +228,7 @@ async def _run_cli_connector(
         from connector.mesh.hub import LocalHub, set_local_hub
         from connector.mesh.logs import LogsService, open_log_hub
 
-        logs = open_log_hub(runtime_owner.system_home() / ".agents-anywhere" / "logs")
+        logs = open_log_hub(runtime_owner.runtime_directory() / "logs")
         sink = install_rpc_log_sink(logs.notify)
         hub = LocalHub()
         set_local_hub(hub)

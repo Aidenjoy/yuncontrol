@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from pathlib import Path
 from typing import Any, Protocol
@@ -275,6 +276,8 @@ def host_for(hub: LocalHub) -> BridgeHost:
 
 async def bridge_host(runtime_type: str = "dsh") -> BridgeHost:
     """The DSH bridge services of this process's Router, started on first use."""
+    if os.environ.get("AA_CONNECTOR_SCOPE", "").strip() and runtime_type != provider_config.runtime_type():
+        raise RuntimeError("This Connector serves only its host's Bridge runtime")
     parent = await local_hub()
     if runtime_type == "dsh":
         host = host_for(parent)

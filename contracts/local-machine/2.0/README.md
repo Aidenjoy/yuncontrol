@@ -6,6 +6,16 @@ Python Connector 统一维护启动互斥、运行记录和本机 Connector ID �
 
 固定位置为 `<操作系统用户主目录>/.agents-anywhere/connector-runtime.json`。Node 入口使用 `os.userInfo().homedir`；Python 在 POSIX 使用当前 UID 的系统用户目录，Windows 使用用户主目录。工作目录、`--config`、`AGENT_CONNECTOR_DATA_DIR`、DSH profile 和 `DSH_HOME` 不改变互斥范围。
 
+### 可选产品作用域（向后兼容扩展）
+
+上述固定位置及后文的共享设备复用规则是未指定作用域时的默认行为，CLI 和 Desktop 无需修改。产品插件现在显式传入 `AA_CONNECTOR_SCOPE=<现有 stateRoot>/connector`（必须为绝对路径）；该目录内的 `connector-runtime.json`、`router/`、`logs/` 分别保存产品自身的运行记录、控制路由和日志。同作用域仍只允许一个存活 Connector，不同作用域可以并行；该环境变量不会迁移、清空或改写原有账号、绑定、配置及会话数据。
+
+作用域 Connector 在发布 Bridge 发现文件前取得所有权；竞争失败的子进程仍提供 Control RPC 以返回原有 `connector_already_running` 错误，但不发布 Bridge、不写占用方的持久日志。只发布所属产品的 Bridge，不承载另一个产品的 Bridge。发现文件仍由各 Host 的数据目录定位，注销时仍核对 Router instanceId，只删除本实例发布的记录。过长 Unix socket 路径使用按作用域散列的短目录，避免日志与认证文件退回跨产品共用目录。
+
+产品插件只用自身作用域的 ID 历史参与设备复用，已有私有绑定在重新登录时也优先保留；显式使用 Desktop 共享设备注册表的调用方保留原有行为。不再从另一个产品的全局历史轮换其 token。默认共享记录中的旧 ID 历史不迁移到产品作用域。
+
+独立作用域不允许重复承载同一个云端身份或同一份原生资源：以服务器地址和 connectorId 为键的注册互斥保存在用户目录的 `.agents-anywhere/connector-identities/`；Provider 已声明的原生资源互斥保存在 `.agents-anywhere/runtime-resources/`，使用资源种类和规范化 key 的散列。二者复用现有进程身份和短期事务协议，只在停止清理成功后释放；失败清理保留资源互斥。它们是防止同一资源被两个作用域同时驱动的保护，不替代各作用域内的启动锁。旧版本没有这些资源互斥，双产品验收必须使用两份包含本扩展的 Connector。
+
 ```json
 {
   "version": 2,

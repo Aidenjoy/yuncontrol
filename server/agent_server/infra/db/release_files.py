@@ -17,6 +17,9 @@ PLATFORMS = (
     "desktop-macos-x64",
     "desktop-macos",  # Retained for historical rows; no longer accepted by the API.
     "desktop-windows",
+    "yuncanvas-windows",
+    "yuncanvas-macos-arm64",
+    "yuncanvas-macos-x64",
     "desktop-linux",
     "android",
     "ios",

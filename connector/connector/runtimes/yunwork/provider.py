@@ -1,10 +1,15 @@
 """云大师Agent的独立发现、资源声明与优先排序，不替换 DSH Provider。"""
+import os
+from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any, Mapping
+from typing import Any
 
 from connector.core import runtime_owner
 from connector.runtime_protocol import RuntimeResourceClaim, RuntimeSourceKey
-from connector.runtime_protocol.filesystem import canonical_path, filesystem_resource_key
+from connector.runtime_protocol.filesystem import (
+    canonical_path,
+    filesystem_resource_key,
+)
 from connector.runtimes.dsh import discovery, provider_config
 from connector.runtimes.dsh.provider import DshProvider
 
@@ -60,6 +65,10 @@ class YunworkProvider(DshProvider):
         configured = values.get("dshHome")
         if isinstance(configured, str):
             return canonical_path(configured)
+        if os.environ.get("AA_CONNECTOR_SCOPE", "").strip():
+            home = os.environ.get("YUNWORK_HOME", "").strip() or os.environ.get("DSH_HOME", "").strip()
+            if home:
+                return canonical_path(home)
         return canonical_path(runtime_owner.system_home() / ".yunwork")
 
     def _config_schema(self):

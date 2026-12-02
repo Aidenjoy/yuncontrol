@@ -6,6 +6,8 @@
 
 ### 升级须知
 
+- 执行 `v2_60` 迁移后可独立登记 YunCanvas 的 Windows、macOS M 系列和 Intel 安装包，供客户端检查更新。
+
 - 云电脑专用 Key 接口改为复用改密通知共享密钥，不再需要单独配置 `AGENT_SERVER_UTOKEN_CLOUD_KEY_SECRET` 和 utoken 的 `YUNCONTROL_CLOUD_KEY_SECRET`，已有部署可删除这两项。
 
 - 云电脑控制服务改为直接在 Linux 云主机运行，通过 `yunwork-cloud/auto.sh` 安装依赖并重启，不再使用 Docker Compose 部署控制服务自身；云主机只需部署 `yunwork-cloud` 目录，日志和 PID 落在该目录内的 `.local-dev/`，不依赖仓库其他文件；Server 与中转站地址、设备显示名可在其 `.env` 配置默认值。
@@ -31,6 +33,8 @@
 - Pi 会话现在支持 `/plan`，可以从首条任务开始规划、审阅和修改计划，并在同意后按原有工具权限继续执行。（[#631](https://github.com/anywhere-labs/Agents-Anywhere/pull/631)）
 
 ### DSH 同步
+
+- 修复 DSH 与云大师同时运行时交替掉线的问题，两端连接独立，退出或重连其中一端不会抢占另一端的连接，已有账号绑定和会话数据保留。
 
 - 设备页的「DeepSeek Harness」恢复通过原版 DSH 的手机连接插件（Bridge）连接，不再把 ACP 作为连接方式；此前已建立的 ACP 连接仍保留在设备上，只是不能再新建。
 

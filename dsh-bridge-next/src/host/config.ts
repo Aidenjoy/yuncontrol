@@ -107,7 +107,7 @@ export function stateRoot(config: Config): string {
 export function bridgeDirectory(config: Config = {}): string {
   const name = runtimeType(config) === 'yunwork' ? 'yunwork-bridge' : 'dsh-bridge'
   const home = config.dshHome ?? process.env['DSH_HOME']
-  if (runtimeType(config) === 'yunwork' && typeof home === 'string' && home.trim() !== '' && isAbsolute(home)) {
+  if (typeof home === 'string' && home.trim() !== '' && isAbsolute(home)) {
     return join(home, 'anywhere', 'dsh-bridge')
   }
   return join(userInfo().homedir, '.agents-anywhere', name)

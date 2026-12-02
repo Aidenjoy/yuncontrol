@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { AccountApi, ApiError, type Account } from './api.js'
 import { systemDeviceName } from './device-name.js'
 import { readJson, writeJson } from '../storage/files.js'
-import { localMachineRegistry, type LocalMachineRegistry } from '../desktop/machine-state.js'
+import type { LocalMachineRegistry } from '../desktop/machine-state.js'
+import { readLocalState } from '../desktop/local-runtime.js'
 
 export interface Binding {
   installationId: string
@@ -54,7 +55,10 @@ export async function ensureBinding(root: string, account: Account, api: Account
 } = {}): Promise<BoundDevice> {
   const path = bindingPath(root, account)
   let binding = await readJson<Binding>(path)
-  const machine = options.machineState ?? localMachineRegistry()
+  // Product Connectors must not renew another product's token from global history.
+  const machine = options.machineState ?? {
+    readConnectorIds: async () => readLocalState(join(root, 'connector', 'connector-runtime.json')).connectorIds,
+  }
   const localIds = await machine.readConnectorIds()
   // Older plugin installations already have a private binding. Keep it as the
   // last local candidate; Desktop's ordered shared IDs always take precedence.
@@ -78,9 +82,10 @@ export async function ensureBinding(root: string, account: Account, api: Account
     verified = Boolean(binding.connectorToken && await api.verifyConnector(binding.connectorId, binding.connectorToken, signal))
     if (!verified) throw new DeviceRecoveryRequired(binding.connectorId, 'disconnected')
   }
-  // Automatic startup resumes the saved identity. A new OAuth authorization
-  // still follows the shared Desktop discovery order when choosing a device.
-  const matchedId = !options.renew && binding?.connectorId ? binding.connectorId : candidates.find(id => owned.has(id))
+  // Product launchers retain their binding even after a fresh login. Explicit
+  // Desktop registry callers keep the existing shared discovery behaviour.
+  const matchedId = binding?.connectorId && (!options.renew || !options.machineState)
+    ? binding.connectorId : candidates.find(id => owned.has(id))
   if (matchedId) {
     const device = owned.get(matchedId)!
     const cached = binding?.connectorId === matchedId ? binding : null

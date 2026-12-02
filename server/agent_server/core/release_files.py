@@ -12,6 +12,9 @@ Platform = Literal[
     "desktop-macos-arm64",
     "desktop-macos-x64",
     "desktop-windows",
+    "yuncanvas-windows",
+    "yuncanvas-macos-arm64",
+    "yuncanvas-macos-x64",
     "android",
     "ios",
 ]

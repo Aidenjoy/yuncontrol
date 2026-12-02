@@ -129,6 +129,15 @@ def dsh_home(values: dict[str, Any]) -> Path:
 
 def bridge_directory(runtime_type: str = "dsh") -> Path:
     """Per-user rendezvous shared with the plugin; isolated under DSH_HOME when set."""
+    if os.environ.get("AA_CONNECTOR_SCOPE", "").strip():
+        # Only the selected runtime belongs to this host. Other types must never
+        # republish another product's rendezvous during discovery or retries.
+        if runtime_type != (os.environ.get("YUNWORK_ANYWHERE_RUNTIME_TYPE", "").strip() or "dsh"):
+            return runtime_owner.runtime_directory() / "bridges" / runtime_type
+        home = os.environ.get("YUNWORK_HOME", "") if runtime_type == "yunwork" else ""
+        home = home.strip() or os.environ.get("DSH_HOME", "").strip()
+        if home and Path(home).is_absolute():
+            return Path(canonical_path(Path(home) / "anywhere" / "dsh-bridge"))
     dsh_home_env = os.environ.get("DSH_HOME", "").strip()
     if runtime_type == "yunwork" and dsh_home_env and Path(dsh_home_env).is_absolute():
         # Keep branded installations' existing rendezvous, without moving plain DSH.

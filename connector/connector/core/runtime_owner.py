@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import secrets
@@ -38,9 +39,24 @@ def system_home() -> Path:
     return Path.home()
 
 
+def runtime_directory() -> Path:
+    """Return the explicit product scope, or the legacy per-user directory.
+
+    Launchers reuse their existing Connector directory; credentials and bindings
+    stay in place. An invalid explicit scope must never fall back to another app.
+    """
+    scope = os.environ.get("AA_CONNECTOR_SCOPE", "").strip()
+    if not scope:
+        return system_home() / ".agents-anywhere"
+    path = Path(scope)
+    if not path.is_absolute():
+        raise ValueError("AA_CONNECTOR_SCOPE must be an absolute directory")
+    return path.resolve()
+
+
 def runtime_path(config_path: str | Path | None = None) -> Path:
-    # Credentials may be relocated; the per-user mutex may not.
-    return system_home() / ".agents-anywhere" / "connector-runtime.json"
+    """Resolve ownership and identity history without relocating credentials."""
+    return runtime_directory() / "connector-runtime.json"
 
 
 _LOCK_PROBE_TIMEOUT_SECONDS = 0.2
@@ -402,6 +418,8 @@ class ConnectorAlreadyRunningError(MeshCallError, RuntimeError):
 
 
 class RuntimeLease:
+    """Own one Connector scope and its optional cloud registration identity."""
+
     def __init__(self, path: str | Path | None = None, *, kind: str = "cli",
                  legacy_paths: list[Path] | None = None) -> None:
         self.path = Path(path) if path is not None else runtime_path()
@@ -410,11 +428,42 @@ class RuntimeLease:
         self.acquired = False
         self.identity = process_identity(os.getpid())
         self.legacy_paths = legacy_paths or []
+        self._registration: RuntimeLease | None = None
+        self._registration_key: tuple[str, str] | None = None
 
     def claim(self, config: ConnectorConfig | None = None) -> None:
+        """Reserve the scope and prevent the same cloud identity in two scopes."""
+        key = (config.server_url.rstrip("/"), config.connector_id) if config else None
+        registration = None
+        if key is not None and key != self._registration_key:
+            digest = hashlib.sha256("\n".join(key).encode()).hexdigest()
+            path = system_home() / ".agents-anywhere" / "connector-identities" / f"{digest}.json"
+            registration = RuntimeLease(path, kind="connector-identity")
+            registration.claim()
+        try:
+            self._claim_record(config)
+        except BaseException:
+            if registration is not None:
+                registration.release()
+            raise
+        if registration is not None:
+            previous = self._registration
+            self._registration, self._registration_key = registration, key
+            if previous is not None:
+                previous.release()
+
+    def _claim_record(self, config: ConnectorConfig | None) -> None:
+        """Reserve this scope; also reject reuse of an active legacy connector ID."""
+        default_path = system_home() / ".agents-anywhere" / "connector-runtime.json"
+        if config and self.path.resolve() != default_path.resolve():
+            previous = read_state(default_path).get("runtime")
+            if (previous and previous.get("connectorId") == config.connector_id
+                    and previous.get("serverUrl") == config.server_url and owner_alive(previous)):
+                raise ConnectorAlreadyRunningError(RuntimeOwner.from_record(previous))
         with state_transaction(self.path) as state:
             owner = state.get("runtime")
             if owner and owner["instanceId"] != self.instance_id and owner_alive(owner):
+                logger.warning("runtime scope occupied path={} owner_pid={} owner_kind={}", self.path, owner["pid"], owner["kind"])
                 raise ConnectorAlreadyRunningError(RuntimeOwner.from_record(owner))
             for legacy in self.legacy_paths:
                 if legacy.resolve() == self.path.resolve():
@@ -431,6 +480,7 @@ class RuntimeLease:
                 owner.update(connectorId=config.connector_id, serverUrl=config.server_url)
                 state["connectorIds"] = _ids([*state["connectorIds"], config.connector_id])
         self.acquired = True
+        logger.info("runtime lease acquired kind={} path={} instance={} pid={}", self.kind, self.path, self.instance_id, os.getpid())
 
     def release(self) -> None:
         if not self.acquired:
@@ -441,6 +491,9 @@ class RuntimeLease:
                 return
             state.pop("runtime", None)
         self.acquired = False
+        if self._registration is not None:
+            self._registration.release()
+            self._registration, self._registration_key = None, None
 
 
 def read_runtime(path: str | Path) -> RuntimeOwner | None:
