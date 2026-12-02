@@ -179,11 +179,14 @@ class DeviceRuntimeService:
     async def list_runtimes(
         self, connector_id: str, *, user_id: str
     ) -> list[DeviceRuntimeView]:
+        """List selectable instances while retaining retired ACP records in storage."""
         try:
             rows = await self._store.list_device_runtimes(connector_id, user_id=user_id)
         except KeyError as exc:
             raise DeviceRuntimeNotFoundError("connector not found") from exc
-        return [DeviceRuntimeView.model_validate(row) for row in rows]
+        runtimes = [DeviceRuntimeView.model_validate(row) for row in rows]
+        # Old instances must not reintroduce ACP in any client's Agent selector.
+        return [runtime for runtime in runtimes if runtime.runtimeType != "dsh-acp"]
 
     async def get_runtime(
         self,
@@ -200,6 +203,7 @@ class DeviceRuntimeService:
         *,
         user_id: str,
     ) -> list[RuntimeTypeView]:
+        """Hide retired types even when an older Connector still reports them."""
         try:
             rows = await self._store.list_connector_runtime_types(
                 connector_id,
@@ -207,7 +211,8 @@ class DeviceRuntimeService:
             )
         except KeyError as exc:
             raise DeviceRuntimeNotFoundError("connector not found") from exc
-        return [RuntimeTypeView.model_validate(row) for row in rows]
+        runtime_types = [RuntimeTypeView.model_validate(row) for row in rows]
+        return [runtime_type for runtime_type in runtime_types if runtime_type.runtimeType != "dsh-acp"]
 
     async def ingest_runtime_types(
         self,
@@ -345,6 +350,7 @@ class DeviceRuntimeService:
         managed_by: str | None = None,
         fence: dict[str, Any] | None = None,
     ) -> DeviceRuntimeView:
+        """Create an authorized runtime instance, rejecting retired connection modes."""
         async with self._runtime_lock(connector_id, "@instances"):
             try:
                 runtime_type_row = RuntimeTypeView.model_validate(
@@ -356,6 +362,9 @@ class DeviceRuntimeService:
                 )
             except KeyError as exc:
                 raise DeviceRuntimeNotFoundError("runtime type not found") from exc
+            if runtime_type == "dsh-acp":
+                logger.warning("retired DSH ACP creation rejected connector_id={} user_id={}", connector_id, user_id)
+                raise DeviceRuntimeConflictError("DSH ACP 已停止提供，请使用 DSH Bridge 连接。")
             if not runtime_type_row.present:
                 raise DeviceRuntimeConflictError(
                     "runtime type is not currently present on the connector"

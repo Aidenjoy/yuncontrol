@@ -15,6 +15,15 @@ and must not be changed to implement named runtime instances.
 
 ## Identity
 
+### Retired DSH ACP selection
+
+`dsh-acp` remains registered only to resolve existing runtime IDs and historical
+sessions. Connector discovery must omit it. Server type and instance selection
+lists must also omit it, including cached reports from older Connectors, and
+creating a new `dsh-acp` instance must return `409 runtime_conflict`. These
+selection rules do not delete stored instances or change direct access to an
+existing runtime or session. DSH connections use the Bridge runtime (`dsh`).
+
 Runtime Control 2.1 keeps provider and instance identity separate:
 
 - `runtimeType` is the immutable provider key on type and instance records,
