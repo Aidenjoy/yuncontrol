@@ -12,7 +12,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from pathlib import Path
 from typing import Any, Protocol
@@ -247,6 +246,7 @@ class BridgeHost:
         write_private_json(path, {
             "version": RENDEZVOUS_VERSION,
             "protocol": "meshcall",
+            "sharedDevice": bool(provider_config.shared_bridge_homes()),
             **self.hub.descriptor(DSH_BRIDGE_ROLE),
         })
         self._published = path
@@ -276,7 +276,7 @@ def host_for(hub: LocalHub) -> BridgeHost:
 
 async def bridge_host(runtime_type: str = "dsh") -> BridgeHost:
     """The DSH bridge services of this process's Router, started on first use."""
-    if os.environ.get("AA_CONNECTOR_SCOPE", "").strip() and runtime_type != provider_config.runtime_type():
+    if not provider_config.serves_bridge(runtime_type):
         raise RuntimeError("This Connector serves only its host's Bridge runtime")
     parent = await local_hub()
     if runtime_type == "dsh":

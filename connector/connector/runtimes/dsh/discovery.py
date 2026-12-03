@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -33,7 +32,7 @@ async def discover(values: dict[str, Any], runtime_type: str = "dsh") -> DshDisc
     actually reachable is a configuration/start concern and belongs to
     probe(); ``configured`` is only meaningful there.
     """
-    if os.environ.get("AA_CONNECTOR_SCOPE", "").strip() and runtime_type != provider_config.runtime_type():
+    if not provider_config.serves_bridge(runtime_type):
         return DshDiscovery(False, False, reason="此 Connector 仅承载所属产品的 Bridge。", metadata=_static_metadata(values, runtime_type))
     return DshDiscovery(True, True, reason=None, metadata=_static_metadata(values, runtime_type))
 

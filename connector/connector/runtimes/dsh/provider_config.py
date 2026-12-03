@@ -18,6 +18,32 @@ def runtime_type() -> str:
     return os.environ.get("YUNWORK_ANYWHERE_RUNTIME_TYPE", "").strip() or "dsh"
 
 
+def shared_bridge_homes() -> dict[str, Path]:
+    """Read the two explicit host homes for a single scoped Connector."""
+    if os.environ.get("AA_SHARED_DSH_BRIDGES") != "1":
+        return {}
+    homes = {
+        "dsh": Path(os.environ.get("DSH_HOME", "")),
+        "yunwork": Path(os.environ.get("YUNWORK_HOME", "")),
+    }
+    if not os.environ.get("AA_CONNECTOR_SCOPE", "").strip() or any(not path.is_absolute() for path in homes.values()):
+        raise ValueError("Shared Bridges require AA_CONNECTOR_SCOPE, DSH_HOME and YUNWORK_HOME")
+    resolved = {name: path.resolve() for name, path in homes.items()}
+    dsh, yunwork = resolved["dsh"], resolved["yunwork"]
+    if dsh == yunwork or dsh in yunwork.parents or yunwork in dsh.parents:
+        raise ValueError("Shared Bridges require separate DSH and YunWork homes")
+    return resolved
+
+
+def serves_bridge(selected: str) -> bool:
+    """Keep the owning host restriction unless the other host is explicitly configured."""
+    return (
+        selected in shared_bridge_homes()
+        or not os.environ.get("AA_CONNECTOR_SCOPE", "").strip()
+        or selected == runtime_type()
+    )
+
+
 def runtime_display_name(selected_runtime_type: str | None = None) -> str:
     """Resolve branding for one provider without changing another provider identity."""
     if (selected_runtime_type or runtime_type()) != "dsh":
@@ -129,6 +155,9 @@ def dsh_home(values: dict[str, Any]) -> Path:
 
 def bridge_directory(runtime_type: str = "dsh") -> Path:
     """Per-user rendezvous shared with the plugin; isolated under DSH_HOME when set."""
+    shared_home = shared_bridge_homes().get(runtime_type)
+    if shared_home is not None:
+        return shared_home / "anywhere" / "dsh-bridge"
     if os.environ.get("AA_CONNECTOR_SCOPE", "").strip():
         # Only the selected runtime belongs to this host. Other types must never
         # republish another product's rendezvous during discovery or retries.

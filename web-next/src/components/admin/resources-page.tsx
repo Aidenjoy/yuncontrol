@@ -162,7 +162,7 @@ export function ResourcesPage() {
     <div className="plugin-admin h-full overflow-y-auto bg-background text-foreground">
       <div className="flex w-full flex-col gap-4 p-6">
         <PageHeader
-          title="能力资源管理"
+          title="专家·技能·连接器"
           description="管理专家、专家团、技能和连接器。"
         >
           <Button

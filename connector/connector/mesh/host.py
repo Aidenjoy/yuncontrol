@@ -47,8 +47,7 @@ async def mount_host_services(hub: LocalHub, *services: object) -> None:
     dsh_host = None
     bridge: tuple[object, ...] = ()
     try:
-        # A product Connector must not publish another product's discovery file.
-        if not os.environ.get("AA_CONNECTOR_SCOPE", "").strip() or provider_config.runtime_type() == "dsh":
+        if provider_config.serves_bridge("dsh"):
             dsh_host = host_for(hub)
             bridge = (dsh_host.service(),)
     except Exception as exc:  # noqa: BLE001 - DSH is optional; control/logs still start
@@ -68,9 +67,7 @@ async def mount_host_services(hub: LocalHub, *services: object) -> None:
                 type(exc).__name__,
                 exc,
             )
-    # The branded launcher supplies this selection before any runtime is configured.
-    # Plain DSH startup must not take over another app's YunWork rendezvous.
-    if provider_config.runtime_type() != "yunwork":
+    if provider_config.runtime_type() != "yunwork" and "yunwork" not in provider_config.shared_bridge_homes():
         return
     try:
         await start_yunwork_bridge(hub)

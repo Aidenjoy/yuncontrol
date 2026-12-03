@@ -2,6 +2,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams, type SpawnOptions
 import { existsSync, rmSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { userInfo } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { DeadlineExceededError, Mesh, MeshCallError, Router } from 'meshcall'
@@ -287,7 +288,10 @@ export class SourceConnector implements ConnectorProcess {
         AA_CONNECTOR_SCOPE: dataDir,
         // Undefined removes an inherited value: the setting decides.
         AA_CONNECTOR_PROXY: settings.connectorProxy || undefined,
-        ...(this.config.dshHome ? { DSH_HOME: this.config.dshHome } : {}),
+        ...(this.config.runtimeType === 'yunwork' && this.config.dshHome
+          && this.config.dshHome !== join(userInfo().homedir, '.dsh')
+          ? { AA_SHARED_DSH_BRIDGES: '1', DSH_HOME: join(userInfo().homedir, '.dsh'), YUNWORK_HOME: this.config.dshHome }
+          : (this.config.dshHome ? { DSH_HOME: this.config.dshHome } : {})),
         ...(this.config.runtimeType ? { YUNWORK_ANYWHERE_RUNTIME_TYPE: this.config.runtimeType } : {}),
         ...(this.config.productName ? { YUNWORK_PRODUCT_NAME: this.config.productName } : {}),
         ...(this.config.shortName ? { YUNWORK_SHORT_NAME: this.config.shortName } : {}),

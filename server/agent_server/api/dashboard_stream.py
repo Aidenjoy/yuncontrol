@@ -78,6 +78,7 @@ async def _dashboard_snapshot(
                 by_alias=True,
             )
             for row in runtimes
+            if row["runtimeType"] != "dsh-acp"
         ],
         "sessionPages": {
             "active": {

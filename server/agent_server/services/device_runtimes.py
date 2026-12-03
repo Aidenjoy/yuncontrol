@@ -352,6 +352,10 @@ class DeviceRuntimeService:
     ) -> DeviceRuntimeView:
         """Create an authorized runtime instance, rejecting retired connection modes."""
         async with self._runtime_lock(connector_id, "@instances"):
+            if runtime_type == "dsh-acp":
+                await self.list_runtimes(connector_id, user_id=user_id)
+                logger.warning("retired DSH ACP creation rejected connector_id={} user_id={}", connector_id, user_id)
+                raise DeviceRuntimeConflictError("DSH ACP 已停止提供，请使用 DSH Bridge 连接。")
             try:
                 runtime_type_row = RuntimeTypeView.model_validate(
                     await self._store.get_connector_runtime_type(
@@ -362,9 +366,6 @@ class DeviceRuntimeService:
                 )
             except KeyError as exc:
                 raise DeviceRuntimeNotFoundError("runtime type not found") from exc
-            if runtime_type == "dsh-acp":
-                logger.warning("retired DSH ACP creation rejected connector_id={} user_id={}", connector_id, user_id)
-                raise DeviceRuntimeConflictError("DSH ACP 已停止提供，请使用 DSH Bridge 连接。")
             if not runtime_type_row.present:
                 raise DeviceRuntimeConflictError(
                     "runtime type is not currently present on the connector"

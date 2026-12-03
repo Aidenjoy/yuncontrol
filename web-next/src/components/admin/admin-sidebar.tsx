@@ -56,7 +56,7 @@ export function AdminSidebar({ contained = false }: { contained?: boolean }) {
   const label = (section: AdminSection): string => {
     if (section === "connections") return t("connections.title")
     if (section === "plugins") return "插件管理"
-    if (section === "resources") return "能力资源管理"
+    if (section === "resources") return "专家·技能·连接器"
     if (section === "releases") return t("releases.title")
     if (section === "team") return tTeam("title")
     if (section === "announcements") return tAnnouncement("title")
