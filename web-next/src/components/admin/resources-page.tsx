@@ -51,6 +51,7 @@ type ResourceData = {
   address: string;
 };
 type Resource = ResourceData & {
+  icon?: unknown;
   id: string;
   source: string;
   published: boolean;
@@ -308,6 +309,7 @@ export function ResourcesPage() {
                   />
                 </TableHead>
                 <TableHead>资源名称及简介</TableHead>
+                <TableHead>图标</TableHead>
                 <TableHead>类型</TableHead>
                 <TableHead>分类</TableHead>
                 <TableHead>来源</TableHead>
@@ -319,7 +321,7 @@ export function ResourcesPage() {
               {loading || !page.items.length ? (
                 <TableRow>
                   <TableCell
-                    colSpan={7}
+                    colSpan={8}
                     className="h-32 text-center text-muted-foreground"
                   >
                     {loading ? "加载中…" : "没有符合条件的资源"}
@@ -359,6 +361,13 @@ export function ResourcesPage() {
                           )}
                         </div>
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      {typeof row.icon === "string" && row.icon.trim() ? (
+                        <Badge variant="secondary">有图标</Badge>
+                      ) : (
+                        <span className="text-muted-foreground">无图标</span>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant="secondary">{kinds[row.kind]}</Badge>

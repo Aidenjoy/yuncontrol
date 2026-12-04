@@ -61,8 +61,10 @@ GET /api/v2/resources?kind=connector&recommended=true&limit=20&offset=0
 | `category`, `summary`, `address` | string | 分类、简介、下载或接入地址，可能为空字符串 |
 | `source` | string | `manual` 手动录入、`gitcode`、`github` |
 | `published`, `recommended` | boolean | 上架及推荐状态。公开列表的 `published` 恒为 `true` |
-| `servers` | array，可缺省 | 同步条目携带接入描述。元素含 `url`、`transport`、`name`，URL 可能为空，后两项可能为 `null` |
-| `version`, `vendor`, `icon`, `tags`, `expertType`, `teamInfo` | 可缺省 | 来源提供时原样返回。展示前判断字段是否存在及实际类型 |
+| `servers` | array，可缺省 | 同步条目携带接入描述。元素含 `url`、`transport`、`name`，并可带内容协商用的 `headers`。URL 可能为空，名称可能为 `null` |
+| `version`, `vendor`, `icon`, `expertType`, `teamInfo` | 可缺省 | 源目录提供时返回。展示前判断字段是否存在及实际类型 |
+| `tags` | string[]，可缺省 | 将上游多语言标签转换为展示文本并去重 |
+| `authMode`, `needsSetup` | string / boolean，可缺省 | 分别表示上游声明的鉴权方式和是否需要设置 |
 
 `address` 支持 HTTP/HTTPS，可能指向资源文件、仓库目录或服务端点。按资源类型和实际地址决定是否显示下载或接入操作。连接器的 `servers` 不包含 stdio 命令；没有 URL 的条目不能通过此接口直接连接。
 
@@ -133,3 +135,9 @@ GET /api/v2/resources?kind=connector&recommended=true&limit=20&offset=0
 | 422 | 检查字段、筛选参数或批量请求。FastAPI 的 `detail` 可能是字符串或字段错误数组 |
 
 能力资源使用独立目录存储，部署无需数据库迁移。
+
+## 上游图标与接入信息
+
+同步会读取专家头像、技能图标和连接器图标。接口的 `icon` 仍是字符串，可以是 emoji 或图片 URL。GitCode 仓库内的图片通过 YunControl 的 `GET /api/v2/resources/icon` 按需提供，目录同步只保存图片路径。
+
+专家的本地化简介和分类、技能的本地化简介，以及 GitCode 连接器的 HTTP 服务配置在重新同步后生效。连接器仍通过 `servers` 返回 HTTP URL、传输方式和公开的内容协商请求头。本机命令、凭据和密钥由客户端的专用接入流程处理，目录不会把网页地址或纯本机命令伪装成可直接接入的 HTTP 服务。

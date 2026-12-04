@@ -1,9 +1,12 @@
 """Read only upstream resource inventory and explicit metadata manifests."""
 
 import asyncio
+import base64
+import binascii
 import json
 import os
 import re
+from pathlib import PurePosixPath
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
@@ -12,6 +15,65 @@ import httpx
 GIT = "https://gitcode.com/zzx_2446/dsh-buddy-expert-hub-resource.git"
 REGISTRY = "https://raw.githubusercontent.com/duhu2000/dsh-mcp-connector-registry/main/catalog.json"
 LIMIT = 16 * 1024 * 1024
+
+CONTENTS = (
+    "https://gitcode.com/api/v5/repos/zzx_2446/dsh-buddy-expert-hub-resource/contents"
+)
+ICON_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+}
+ICON_LIMIT = 1024 * 1024
+
+
+def icon_type(path: str) -> str | None:
+    """Restrict proxy reads to image paths inside the fixed public repository."""
+    if not re.fullmatch(r"(?:experts|skills|connectors)/[^\s\\?#%]+", path) or any(
+        part in ("", ".", "..") for part in path.split("/")
+    ):
+        return None
+    return ICON_TYPES.get(PurePosixPath(path).suffix.lower())
+
+
+def set_repo_icon(row: dict, path: str, objects: dict[str, str], commit: str) -> None:
+    """Store a verified tree entry as an icon reference without fetching its blob."""
+    if path in objects and icon_type(path):
+        row["_repoIcon"] = {"path": path, "ref": commit}
+
+
+async def load_icon(path: str, ref: str) -> bytes:
+    """Read a bounded public icon through the GitCode contents API."""
+    if not icon_type(path) or not re.fullmatch(r"[a-f0-9]{40}", ref):
+        raise ValueError("Invalid icon reference")
+    async with (
+        asyncio.timeout(10),
+        httpx.AsyncClient(timeout=5, trust_env=False) as client,
+        client.stream(
+            "GET", f"{CONTENTS}/{quote(path, safe='/')}", params={"ref": ref}
+        ) as response,
+    ):
+        response.raise_for_status()
+        data = bytearray()
+        async for chunk in response.aiter_bytes():
+            data.extend(chunk)
+            if len(data) > 2 * ICON_LIMIT:
+                raise ValueError("Icon response is too large")
+    record = json.loads(data)
+    if not isinstance(record, dict) or record.get("encoding") != "base64":
+        raise ValueError("Icon content is unavailable")
+    content = record.get("content")
+    if not isinstance(content, str):
+        raise TypeError("Invalid icon content")
+    try:
+        image = base64.b64decode("".join(content.split()), validate=True)
+    except binascii.Error as exc:
+        raise ValueError("Invalid icon content") from exc
+    if not image or len(image) > ICON_LIMIT:
+        raise ValueError("Invalid icon size")
+    return image
 
 
 async def git(directory: str, *args: str, stdin: bytes | None = None) -> bytes:
@@ -70,6 +132,7 @@ async def gitcode():
         branch = (
             (await git(directory, "symbolic-ref", "--short", "HEAD")).decode().strip()
         )
+        commit = (await git(directory, "rev-parse", "HEAD")).decode().strip()
         tree = (await git(directory, "ls-tree", "-rz", "HEAD")).decode()
         objects = {}
         for entry in tree.split("\0"):
@@ -124,6 +187,11 @@ async def gitcode():
             row["address"] = (
                 f"{GIT.removesuffix('.git')}/tree/{quote(branch, safe='')}/experts/{quote(slug, safe='')}"
             )
+            avatar = row.get("avatar")
+            if isinstance(avatar, str):
+                set_repo_icon(
+                    row, f"experts/{slug}/{avatar.removeprefix('./')}", objects, commit
+                )
             entries.append(
                 ("team" if row.get("expertType") == "team" else "expert", slug, row)
             )
@@ -136,15 +204,30 @@ async def gitcode():
             row["address"] = (
                 f"{GIT.removesuffix('.git')}/tree/{quote(branch, safe='')}/skills/{quote(slug, safe='')}"
             )
+            for stem in ("_icon", "icon", "avatar"):
+                for extension in ICON_TYPES:
+                    set_repo_icon(
+                        row, f"skills/{slug}/{stem}{extension}", objects, commit
+                    )
+                    if "_repoIcon" in row:
+                        break
+                if "_repoIcon" in row:
+                    break
             entries.append(("skill", slug, row))
         if "connectors/connectors.json" in objects:
-            entries.extend(
-                connectors(
-                    json.loads(
-                        await git(directory, "show", "HEAD:connectors/connectors.json")
-                    )
-                )
+            catalog = json.loads(
+                await git(directory, "show", "HEAD:connectors/connectors.json")
             )
+            for kind, identifier, row in connectors(catalog):
+                extension = row.get("iconExt")
+                if isinstance(identifier, str) and isinstance(extension, str):
+                    set_repo_icon(
+                        row,
+                        f"connectors/icons/{identifier}{extension}",
+                        objects,
+                        commit,
+                    )
+                entries.append((kind, identifier, row))
         return entries
 
 

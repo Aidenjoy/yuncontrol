@@ -2,12 +2,14 @@
 
 import asyncio
 import json
+import os
 from datetime import UTC, datetime
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -61,7 +63,7 @@ class BulkUpdate(BaseModel):
 def visible(row):
     """Merge upstream data and administrative overrides for API consumers."""
     return {
-        **row["data"],
+        **{key: value for key, value in row["data"].items() if key != "_repoIcon"},
         **row.get("overrides", {}),
         "id": row["id"],
         "source": row["source"],
@@ -79,32 +81,35 @@ def normalize(kind, upstream_id, raw):
         or "/" in upstream_id
     ):
         raise ValueError("Invalid upstream resource ID")
-    name = raw.get("displayName") or raw.get("name") or upstream_id
-    if isinstance(name, dict):
-        name = name.get("zh-CN") or name.get("zh") or name.get("en") or upstream_id
-    category = raw.get("category")
-    summary = raw.get("summary") or raw.get("description") or ""
-    endpoints = []
-    for server in raw.get("servers") or []:
-        if not isinstance(server, dict):
-            continue
-        try:
-            address = ResourceData.check_address(server.get("url") or "")
-        except (ValueError, TypeError, AttributeError):
-            continue
-        # A stdio descriptor identifies the upstream transport without exporting executable commands.
-        endpoints.append(
-            {
-                "url": address,
-                "transport": server.get("transport"),
-                "name": server.get("serverName"),
-            }
-        )
+    name = next(
+        (
+            text
+            for value in (raw.get("displayName"), raw.get("name"))
+            if (text := localized(value))
+        ),
+        upstream_id,
+    )
+    category = localized(raw.get("category")) or localized(raw.get("categoryId"))
+    summary = next(
+        (
+            text
+            for field in (
+                "summary",
+                "displayDescription",
+                "description_zh",
+                "description",
+                "description_en",
+            )
+            if (text := localized(raw.get(field)))
+        ),
+        "",
+    )
+    endpoints = connector_endpoints(raw) if kind == "connector" else []
     data = ResourceData(
         kind=kind,
-        name=name,
-        category=category if isinstance(category, str) else "",
-        summary=summary if isinstance(summary, str) else "",
+        name=name[:200],
+        category=category[:120],
+        summary=summary[:5000],
         address=raw.get("downloadUrl")
         or raw.get("address")
         or next(
@@ -113,14 +118,107 @@ def normalize(kind, upstream_id, raw):
         ),
     ).model_dump()
     data["servers"] = endpoints
-    for field in ("version", "vendor", "icon", "tags", "expertType", "teamInfo"):
+    for field in ("version", "vendor", "icon", "expertType", "teamInfo"):
         if field in raw:
             data[field] = raw[field]
+    tags = raw.get("tags")
+    if isinstance(tags, list):
+        data["tags"] = list(
+            dict.fromkeys(text for tag in tags if (text := localized(tag)))
+        )
+    if kind == "connector" and "vendor" not in data:
+        vendor = localized(raw.get("author"))
+        if vendor:
+            data["vendor"] = vendor
+    for field in ("icon", "iconSource", "iconDownloadedFrom"):
+        candidate = raw.get(field)
+        if isinstance(candidate, str) and candidate.strip().startswith(
+            ("https://", "http://")
+        ):
+            try:
+                data["icon"] = ResourceData.check_address(candidate.strip())
+            except ValueError:
+                continue
+            break
+    if isinstance(raw.get("_repoIcon"), dict):
+        data["_repoIcon"] = raw["_repoIcon"]
+    if kind == "connector":
+        auth = raw.get("auth")
+        mode = auth.get("mode") if isinstance(auth, dict) else raw.get("authMode")
+        if isinstance(mode, str) and mode.strip():
+            data["authMode"] = mode.strip()[:64]
+        if isinstance(raw.get("needsSetup"), bool):
+            data["needsSetup"] = raw["needsSetup"]
     namespace = {"connector": "connector", "skill": "gitcode:skill"}.get(
         kind, "gitcode"
     )
     identity = f"{namespace}:{upstream_id}"
     return identity, data
+
+
+def localized(value) -> str:
+    """Select the Chinese or English string used by an upstream manifest."""
+    if isinstance(value, dict):
+        value = next(
+            (
+                value.get(key)
+                for key in ("zh-CN", "zh", "en")
+                if isinstance(value.get(key), str) and value[key].strip()
+            ),
+            "",
+        )
+    return value.strip() if isinstance(value, str) else ""
+
+
+def connector_endpoints(raw: dict) -> list[dict]:
+    """Normalize GitCode and GitHub MCP endpoints without forwarding credentials."""
+    config = raw.get("config")
+    nested = config.get("mcpServers") if isinstance(config, dict) else None
+    candidates = [
+        (entry.get("serverName"), entry)
+        for entry in (raw.get("servers") or [])
+        if isinstance(entry, dict)
+    ]
+    if isinstance(nested, dict):
+        candidates.extend(
+            (name, entry) for name, entry in nested.items() if isinstance(entry, dict)
+        )
+    if not candidates:
+        candidates.append((raw.get("id"), raw))
+    endpoints = []
+    for name, entry in candidates:
+        if entry.get("disabled") is True or entry.get("enabled") is False:
+            continue
+        transport = entry.get("transport") or entry.get("type")
+        if transport in ("streamableHttp", "http"):
+            transport = "streamable-http"
+        if transport not in ("streamable-http", "sse", "stdio", "cli"):
+            continue
+        try:
+            url = ResourceData.check_address(entry.get("url") or "")
+        except (ValueError, TypeError, AttributeError):
+            continue
+        if transport in ("stdio", "cli") or any(
+            token in url for token in ("{", "}", "$", "<", ">")
+        ):
+            url = ""
+        headers = entry.get("headers")
+        endpoint = {"url": url, "transport": transport, "name": localized(name) or None}
+        if url and isinstance(headers, dict):
+            allowed = {
+                key: value
+                for key, value in headers.items()
+                if key.lower() in ("accept", "content-type")
+                and isinstance(value, str)
+                and len(value) <= 256
+                and "\r" not in value
+                and "\n" not in value
+                and not any(token in value for token in ("{", "}", "$", "<", ">"))
+            }
+            if allowed:
+                endpoint["headers"] = allowed
+        endpoints.append(endpoint)
+    return endpoints
 
 
 async def read_rows(store):
@@ -156,7 +254,9 @@ async def change(store, action):
         return result
 
 
-def page(rows, q, kind, category, recommended, limit, offset, published_only):
+def page(
+    rows, q, kind, category, recommended, limit, offset, published_only, icon_endpoint
+):
     """Filter before paginating, with recommended items first."""
     items = []
     for row in rows.values():
@@ -176,7 +276,46 @@ def page(rows, q, kind, category, recommended, limit, offset, published_only):
     items.sort(
         key=lambda item: (not item["recommended"], item["name"].casefold(), item["id"])
     )
-    return {"items": items[offset : offset + limit], "total": len(items)}
+    result = items[offset : offset + limit]
+    for item in result:
+        reference = rows[item["id"]]["data"].get("_repoIcon")
+        existing = item.get("icon")
+        if reference and not (
+            isinstance(existing, str) and existing.startswith(("https://", "http://"))
+        ):
+            item["icon"] = f"{icon_endpoint}?{urlencode(reference)}"
+    return {"items": result, "total": len(items)}
+
+
+def icon_endpoint(request: Request) -> str:
+    """Use the deployment's public origin when constructing client image URLs."""
+    url = request.url_for("resource_icon")
+    configured = os.environ.get("AGENT_SERVER_PUBLIC_ORIGIN", "").strip().rstrip("/")
+    return f"{configured}{url.path}" if configured else str(url)
+
+
+@public.get("/icon")
+async def resource_icon(
+    path: Annotated[str, Query(max_length=512)],
+    ref: Annotated[str, Query(pattern=r"^[a-f0-9]{40}$")],
+):
+    """Serve a public GitCode image by its pinned repository path."""
+    content_type = resource_sources.icon_type(path)
+    if content_type is None:
+        raise HTTPException(404, "Icon not found")
+    try:
+        content = await resource_sources.load_icon(path, ref)
+    except (httpx.HTTPError, TimeoutError, TypeError, ValueError) as exc:
+        raise HTTPException(502, "Resource icon unavailable") from exc
+    return Response(
+        content,
+        media_type=content_type,
+        headers={
+            "Cache-Control": "public, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+        },
+    )
 
 
 class ResourceQuery(BaseModel):
@@ -192,24 +331,36 @@ class ResourceQuery(BaseModel):
 
 @public.get("")
 async def list_published(
+    request: Request,
     response: Response,
     filters: Annotated[ResourceQuery, Query()],
     store: Annotated[object, Depends(get_store)],
 ):
     """Return published resources only, with no intermediary caching after takedown."""
     response.headers["Cache-Control"] = "no-store"
-    return page(await read_rows(store), **filters.model_dump(), published_only=True)
+    return page(
+        await read_rows(store),
+        **filters.model_dump(),
+        published_only=True,
+        icon_endpoint=icon_endpoint(request),
+    )
 
 
 @admin.get("")
 async def list_resources(
+    request: Request,
     response: Response,
     filters: Annotated[ResourceQuery, Query()],
     store: Annotated[object, Depends(get_store)],
 ):
     """Return drafts and published resources to authenticated administrators."""
     response.headers["Cache-Control"] = "no-store"
-    return page(await read_rows(store), **filters.model_dump(), published_only=False)
+    return page(
+        await read_rows(store),
+        **filters.model_dump(),
+        published_only=False,
+        icon_endpoint=icon_endpoint(request),
+    )
 
 
 @admin.post("", status_code=201)
