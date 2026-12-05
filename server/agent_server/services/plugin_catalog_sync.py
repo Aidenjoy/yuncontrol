@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import json
 import math
 import re
-import socket
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Protocol
-from urllib.parse import parse_qsl, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlsplit
 
 import httpx
 from loguru import logger
@@ -24,6 +22,7 @@ from agent_server.core.plugin_catalog import (
     _validator,
 )
 from agent_server.services.plugin_catalog_sources import SOURCES, normalize_plugin
+from agent_server.services.public_https import pin_public_https
 
 
 class PluginSyncRepository(Protocol):
@@ -311,29 +310,12 @@ class PluginCatalogSync:
     async def _public_request(url: str) -> tuple[str, dict, dict]:
         """Resolve public HTTPS hosts and pin the connection to prevent DNS rebinding."""
         PluginSyncRequest(url=url)
-        parts = urlsplit(url)
-        host = parts.hostname
         try:
-            infos = await asyncio.wait_for(
-                asyncio.get_running_loop().getaddrinfo(
-                    host, 443, type=socket.SOCK_STREAM
-                ),
-                10,
-            )
+            return await asyncio.wait_for(pin_public_https(url), 10)
         except (OSError, TimeoutError) as exc:
             raise ValueError("目录域名无法解析") from exc
-        addresses = list(dict.fromkeys(str(info[4][0]) for info in infos))
-        if not addresses or not all(
-            ipaddress.ip_address(a).is_global for a in addresses
-        ):
-            raise ValueError("目录地址必须解析到公网 IP，不允许访问本机或内网")
-        address = addresses[0]
-        netloc = f"[{address}]" if ":" in address else address
-        return (
-            urlunsplit(("https", netloc, parts.path, parts.query, "")),
-            {"Host": parts.netloc},
-            {"sni_hostname": host},
-        )
+        except ValueError as exc:
+            raise ValueError("目录地址必须解析到公网 IP，不允许访问本机或内网") from exc
 
     async def _custom(self, client, job_id: str, actor: str, url: str) -> None:
         """Detect supported directory formats; standard cursors stay on the supplied endpoint."""

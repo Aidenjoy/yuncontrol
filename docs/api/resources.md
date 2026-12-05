@@ -5,22 +5,26 @@
 | 用途 | 方法和路径 | 鉴权 | 成功响应 |
 | --- | --- | --- | --- |
 | 客户端查询已上架资源 | GET /api/v2/resources | 无需登录 | 200，分页对象 |
+| 读取 WorkBuddy 包内图标 | GET /api/v2/resources/icon/workbuddy/{digest} | 无需登录 | 200，图片 |
 | 后台查询全部资源 | GET /api/v2/admin/resources | 管理员 | 200，分页对象 |
 | 手动新增资源 | POST /api/v2/admin/resources | 管理员 | 201，资源对象 |
 | 编辑资源 | PATCH /api/v2/admin/resources/{id} | 管理员 | 200，资源对象 |
 | 批量上下架、设为或取消推荐 | PATCH /api/v2/admin/resources/bulk | 管理员 | 200，更新数量 |
-| 同步两个上游目录 | POST /api/v2/admin/resources/sync | 管理员 | 200，同步统计 |
+| 同步 GitCode / GitHub | POST /api/v2/admin/resources/sync | 管理员 | 200，同步统计 |
+| 查询腾讯 WorkBuddy 同步状态 | GET /api/v2/admin/resources/workbuddy | 管理员 | 200，开关及最近一次任务 |
+| 启动腾讯 WorkBuddy 同步 | POST /api/v2/admin/resources/workbuddy | 管理员 | 202，同步任务 |
 
 管理接口携带 `Authorization: Bearer <accessToken>`。有 JSON 请求体时发送 `Content-Type: application/json`。列表响应设置 `Cache-Control: no-store`。
 
 ## 列表查询与分页
 
-公开接口只返回已上架资源，管理接口同时返回已上架和未上架资源。两个接口使用相同的筛选参数。
+公开接口只返回已上架资源，管理接口同时返回已上架和未上架资源。两个接口使用下列筛选参数。管理接口另支持按来源筛选。
 
 | 参数 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `kind` | string | 省略 | `expert` 专家、`team` 专家团、`skill` 技能、`connector` 连接器。查看全部时省略 |
 | `q` | string | 空 | 最多 200 字符，对名称、简介和资源 ID 做不区分大小写的包含匹配 |
+| `source` | string | 省略 | 仅管理接口支持。可选 `manual`、`gitcode`、`github`、`workbuddy` |
 | `category` | string | 空 | 最多 120 字符，按分类值精确匹配 |
 | `recommended` | boolean | 省略 | `true` 仅推荐，`false` 仅非推荐；省略返回两者 |
 | `limit` | integer | 50 | 每页 1–100 条 |
@@ -59,7 +63,7 @@ GET /api/v2/resources?kind=connector&recommended=true&limit=20&offset=0
 | `id` | string | 资源唯一标识。作为列表 key 或编辑路径参数，路径中用 `encodeURIComponent(id)` |
 | `name`, `kind` | string | 资源名称及类型 |
 | `category`, `summary`, `address` | string | 分类、简介、下载或接入地址，可能为空字符串 |
-| `source` | string | `manual` 手动录入、`gitcode`、`github` |
+| `source` | string | `manual` 手动录入、`gitcode`、`github`、`workbuddy` |
 | `published`, `recommended` | boolean | 上架及推荐状态。公开列表的 `published` 恒为 `true` |
 | `servers` | array，可缺省 | 同步条目携带接入描述。元素含 `url`、`transport`、`name`，并可带内容协商用的 `headers`。URL 可能为空，名称可能为 `null` |
 | `version`, `vendor`, `icon`, `expertType`, `teamInfo` | 可缺省 | 源目录提供时返回。展示前判断字段是否存在及实际类型 |
@@ -124,6 +128,22 @@ GET /api/v2/resources?kind=connector&recommended=true&limit=20&offset=0
 - `failed` 是单条元数据转换失败数。来源级失败单独放在 `errors`，键为 `gitcode` 或 `github`。HTTP 200 时仍需检查该对象，其他来源可能已成功入库。
 - GitCode 来源包含专家、专家团、技能及连接器。GitHub 来源提供连接器。相同连接器 ID 优先使用 GitHub 元数据。
 - 同步只保存目录元数据与地址，新资源默认下架且未推荐。重复同步保留管理员编辑、上下架及推荐状态，上游缺失的条目仍保留。
+
+## 腾讯 WorkBuddy
+
+腾讯 WorkBuddy 来源默认启用。管理员可在「专家·技能·连接器」中点击「同步腾讯 WorkBuddy」，手动导入目录。设置服务端环境变量 `AGENT_SERVER_WORKBUDDY_ENABLED=0` 可关闭此来源，已导入的条目仍可查询和审核。
+
+`POST /api/v2/admin/resources/workbuddy` 无必填请求体，返回 HTTP 202，后台依次读取专家、技能和连接器目录。已有任务在运行时返回 409，来源关闭时返回 503。`GET /api/v2/admin/resources/workbuddy` 返回 `enabled` 和最近一次任务状态。无任务时 `state` 为 `idle`。任务开始后可通过 `state`（`running`、`succeeded`、`partial` 或 `failed`）、`stage`、`startedAt`、`finishedAt`、`lastSuccessAt` 和 `result` 查看进度及结果。连续三类目录全部同步成功时更新最近成功时间。结果沿用原同步统计结构，`errors` 的键可为 `experts`、`skills`、`connectors` 或 `sync`。
+
+WorkBuddy 资源的 ID 形如 `workbuddy:skill:tencent-docs`。导入的四种资源默认下架、未推荐。重复同步保留运营状态和人工编辑。某个目录读取失败时保留该目录的历史条目，成功读取的其他目录仍可更新；原 GitCode / GitHub 同步独立执行。
+
+同步覆盖全部公开条目。管理员可以审核上游候选地址和接入方式，客户端目录只返回已上架且当前 YunWork 能安装的 WorkBuddy 条目。重新同步后，原有上架和推荐记录仍用于符合安装条件的条目。GitCode、GitHub 和手工目录沿用现有查询规则。
+
+- 连接器从上游配置提取公开 HTTPS 候选地址。独立同步任务验证无凭据的 Streamable HTTP MCP 握手与工具列表，验证通过才通过现有 `servers` 字段下发。需要 OAuth、API Key、WorkBuddy 凭据、本机 CLI 或 stdio 的条目保留供管理员审核。
+- 单专家验证腾讯公开 Markdown 下载后，通过 `address` 交给现有插件安装。专家团保留在管理目录，当前客户端接入方式无法运行其编排定义。
+- 技能市场只公布整包，没有单技能公开安装地址。管理员可为已有分发许可的技能录入审核过的独立 HTTPS ZIP，或为单专家录入审核过的 HTTPS Markdown。新版继续使用现有 `address` 字段。安装地址不得带凭据或查询参数。
+- `availability` 可为 `installable`（可安装）、`unverified`（安装验证未通过）、`catalog-only`（待提供安装地址）、`requires-auth`（需授权）或 `incompatible`（暂不兼容）。仅管理响应携带上游候选地址与包内引用。工具列表可用性检查不调用业务工具。
+- 技能和连接器的包内图标写入服务端文件存储，列表通过 `icon` 返回图片地址。专家和专家团使用腾讯公开头像地址。升级后重新同步一次 WorkBuddy 以补齐安装信息和包内图标。
 
 ## 错误处理
 

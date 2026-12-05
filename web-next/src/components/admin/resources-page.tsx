@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
 } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -43,6 +44,25 @@ const kinds = {
   connector: "连接器",
 };
 type Kind = keyof typeof kinds;
+const sources = {
+  manual: "手动录入",
+  gitcode: "GitCode",
+  github: "GitHub",
+  workbuddy: "腾讯 WorkBuddy",
+};
+const availabilityLabels = {
+  installable: "可安装",
+  unverified: "安装验证未通过",
+  "catalog-only": "待提供安装地址",
+  "requires-auth": "需授权",
+  incompatible: "暂不兼容",
+};
+const syncStages = {
+  experts: "读取专家和专家团",
+  skills: "读取技能",
+  connectors: "读取连接器",
+  saving: "保存目录",
+};
 type ResourceData = {
   name: string;
   kind: Kind;
@@ -52,6 +72,8 @@ type ResourceData = {
 };
 type Resource = ResourceData & {
   icon?: unknown;
+  availability?: keyof typeof availabilityLabels;
+  installCandidates?: { url: string; transport: string }[];
   id: string;
   source: string;
   published: boolean;
@@ -65,6 +87,14 @@ type SyncResult = {
   failed: number;
   errors: Record<string, string>;
 };
+type WorkBuddyState = {
+  enabled: boolean;
+  state: "idle" | "running" | "succeeded" | "partial" | "failed";
+  stage: keyof typeof syncStages | null;
+  lastSuccessAt: string | null;
+  result: SyncResult | null;
+};
+
 const empty: ResourceData = {
   name: "",
   kind: "expert",
@@ -83,6 +113,7 @@ export function ResourcesPage() {
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("");
   const [category, setCategory] = useState("");
+  const [source, setSource] = useState("");
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<{
@@ -94,6 +125,42 @@ export function ResourcesPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [workBuddy, setWorkBuddy] = useState<WorkBuddyState | null>(null);
+  const [startingWorkBuddy, setStartingWorkBuddy] = useState(false);
+  const workBuddyRunning = workBuddy?.state === "running";
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function poll() {
+      try {
+        const status = await apiClient.get<WorkBuddyState>(
+          `${root}/workbuddy`,
+          {
+            token,
+            cache: "no-store",
+          },
+        );
+        if (!active) return;
+        setWorkBuddy(status);
+        if (status.state === "running") {
+          timer = setTimeout(poll, 2500);
+        } else if (workBuddyRunning) {
+          setRefresh((value) => value + 1);
+        }
+      } catch {
+        if (active && workBuddyRunning) timer = setTimeout(poll, 5000);
+      }
+    }
+
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [token, workBuddyRunning]);
 
   useEffect(() => {
     if (!token) return;
@@ -106,6 +173,7 @@ export function ResourcesPage() {
       limit: String(size),
     });
     if (kind) params.set("kind", kind);
+    if (source) params.set("source", source);
     apiClient
       .get<Page>(`${root}?${params}`, { token, cache: "no-store" })
       .then((next) => {
@@ -120,7 +188,7 @@ export function ResourcesPage() {
     return () => {
       active = false;
     };
-  }, [token, q, kind, category, offset, refresh]);
+  }, [token, q, kind, category, source, offset, refresh]);
 
   /** Refresh after successful writes and surface failed operations. */
   async function run(action: () => Promise<void>) {
@@ -154,6 +222,29 @@ export function ResourcesPage() {
       );
       setSelected([]);
     });
+  }
+
+  /** Start a WorkBuddy import and let status polling refresh the list on completion. */
+  async function syncWorkBuddy() {
+    if (!token || !workBuddy?.enabled || startingWorkBuddy || workBuddyRunning)
+      return;
+    setError("");
+    setStartingWorkBuddy(true);
+    try {
+      const status = await apiClient.post<WorkBuddyState>(
+        `${root}/workbuddy`,
+        {},
+        { token },
+      );
+      setWorkBuddy(status);
+      filter(setSource, "workbuddy");
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "腾讯 WorkBuddy 同步启动失败",
+      );
+    } finally {
+      setStartingWorkBuddy(false);
+    }
   }
 
   const allSelected =
@@ -190,6 +281,31 @@ export function ResourcesPage() {
             同步目录
           </Button>
           <Button
+            variant="outline"
+            disabled={
+              !token ||
+              !workBuddy?.enabled ||
+              startingWorkBuddy ||
+              workBuddyRunning
+            }
+            title={
+              workBuddy?.enabled === false
+                ? "腾讯 WorkBuddy 来源未启用"
+                : undefined
+            }
+            onClick={() => void syncWorkBuddy()}
+          >
+            <RefreshCw
+              data-icon="inline-start"
+              className={
+                workBuddyRunning || startingWorkBuddy
+                  ? "animate-spin"
+                  : undefined
+              }
+            />
+            同步腾讯 WorkBuddy
+          </Button>
+          <Button
             disabled={busy}
             onClick={() => {
               setError("");
@@ -203,6 +319,27 @@ export function ResourcesPage() {
         {notice && (
           <p role="status" className="text-sm text-muted-foreground">
             {notice}
+          </p>
+        )}
+        {workBuddy && workBuddy.state !== "idle" && (
+          <p role="status" className="text-sm text-muted-foreground">
+            腾讯 WorkBuddy
+            {workBuddyRunning &&
+              workBuddy.stage &&
+              ` · ${syncStages[workBuddy.stage]}…`}
+            {workBuddy.result &&
+              ` · ${{ idle: "", running: "", succeeded: "同步完成", partial: "部分同步完成", failed: "同步失败" }[workBuddy.state]}，新增 ${workBuddy.result.created}，更新 ${workBuddy.result.updated}，未变 ${workBuddy.result.unchanged}，异常条目 ${workBuddy.result.failed}`}
+            {workBuddy.result &&
+              Object.entries(workBuddy.result.errors).map(([stage, reason]) => (
+                <span key={stage}>
+                  {" "}
+                  · {syncStages[stage as keyof typeof syncStages] ??
+                    "同步"}{" "}
+                  {reason}
+                </span>
+              ))}
+            {workBuddy.lastSuccessAt &&
+              ` · 最近成功 ${new Date(workBuddy.lastSuccessAt).toLocaleString("zh-CN")}`}
           </p>
         )}
         {error && !editing && (
@@ -243,6 +380,19 @@ export function ResourcesPage() {
                   onChange={(e) => filter(setQ, e.target.value)}
                 />
               </div>
+              <select
+                className="h-9 rounded-md border bg-background px-3 text-sm"
+                aria-label="来源"
+                value={source}
+                onChange={(event) => filter(setSource, event.target.value)}
+              >
+                <option value="">全部来源</option>
+                {Object.entries(sources).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
               <Input
                 className="h-9 w-40"
                 aria-label="分类"
@@ -314,6 +464,7 @@ export function ResourcesPage() {
                 <TableHead>分类</TableHead>
                 <TableHead>来源</TableHead>
                 <TableHead>上架状态</TableHead>
+                <TableHead>可用状态</TableHead>
                 <TableHead>操作</TableHead>
               </TableRow>
             </TableHeader>
@@ -321,7 +472,7 @@ export function ResourcesPage() {
               {loading || !page.items.length ? (
                 <TableRow>
                   <TableCell
-                    colSpan={8}
+                    colSpan={9}
                     className="h-32 text-center text-muted-foreground"
                   >
                     {loading ? "加载中…" : "没有符合条件的资源"}
@@ -345,36 +496,26 @@ export function ResourcesPage() {
                       />
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-3">
-                        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted">
-                          <Package className="size-4" aria-hidden />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-medium">{row.name}</p>
-                          {row.summary && (
-                            <p
-                              className="max-w-80 truncate text-xs text-muted-foreground"
-                              title={row.summary}
-                            >
-                              {row.summary}
-                            </p>
-                          )}
-                        </div>
-                      </div>
+                      <p className="font-medium">{row.name}</p>
+                      {row.summary && (
+                        <p
+                          className="max-w-80 truncate text-xs text-muted-foreground"
+                          title={row.summary}
+                        >
+                          {row.summary}
+                        </p>
+                      )}
                     </TableCell>
                     <TableCell>
-                      {typeof row.icon === "string" && row.icon.trim() ? (
-                        <Badge variant="secondary">有图标</Badge>
-                      ) : (
-                        <span className="text-muted-foreground">无图标</span>
-                      )}
+                      <ResourceIcon value={row.icon} />
                     </TableCell>
                     <TableCell>
                       <Badge variant="secondary">{kinds[row.kind]}</Badge>
                     </TableCell>
                     <TableCell>{row.category || "未分类"}</TableCell>
                     <TableCell className="text-muted-foreground">
-                      {row.source === "manual" ? "手动录入" : row.source}
+                      {sources[row.source as keyof typeof sources] ??
+                        row.source}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
@@ -388,6 +529,18 @@ export function ResourcesPage() {
                           <Badge variant="outline">推荐</Badge>
                         )}
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      {row.availability && (
+                        <Badge
+                          variant="outline"
+                          title={row.installCandidates
+                            ?.map((item) => item.url)
+                            .join("\n")}
+                        >
+                          {availabilityLabels[row.availability]}
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Button
@@ -571,5 +724,26 @@ export function ResourcesPage() {
         </SheetContent>
       </Sheet>
     </div>
+  );
+}
+
+/** Render upstream image URLs and emoji, with a fallback for unavailable images. */
+function ResourceIcon({ value }: { value: unknown }) {
+  const icon = typeof value === "string" ? value.trim() : "";
+  const url = /^https?:\/\//i.test(icon) ? icon : undefined;
+  return (
+    <Avatar className="size-9 rounded-lg after:rounded-lg">
+      {url && (
+        <AvatarImage
+          src={url}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="rounded-lg object-contain"
+        />
+      )}
+      <AvatarFallback className="rounded-lg">
+        {url || !icon ? <Package className="size-4" aria-hidden /> : icon}
+      </AvatarFallback>
+    </Avatar>
   );
 }
