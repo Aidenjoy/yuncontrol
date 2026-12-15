@@ -80,14 +80,15 @@ class BulkUpdate(BaseModel):
 
 
 def visible(row, *, published_only=False):
-    """Merge upstream data and administrative overrides for API consumers."""
+    """Merge a catalog row with admin edits and hide upstream references on public reads."""
+    overrides = row.get("overrides", {})
     item = {
         **{
             key: value
             for key, value in row["data"].items()
             if key not in ("_repoIcon", "_iconDigest")
         },
-        **row.get("overrides", {}),
+        **overrides,
         "id": row["id"],
         "source": row["source"],
         "published": row["published"],
@@ -95,21 +96,20 @@ def visible(row, *, published_only=False):
     }
     if row["source"] == "workbuddy":
         kind = item["kind"]
-        address = workbuddy_install.artifact_url(
-            item["address"], kind
-        ) or workbuddy_install.artifact_url(row["data"]["address"], kind)
-        if address:
-            item.update(address=address, availability="installable")
-        elif (
-            kind == "connector"
-            and item.get("servers")
-            and item.get("availability") == "installable"
-        ):
-            item["address"] = ""
-        else:
-            item.update(address="", servers=[])
-            if item.get("availability") == "installable":
-                item["availability"] = "unverified"
+        # 手填地址已通过 ResourceData 校验，只有回退到上游地址时才检查产物格式。
+        item["address"] = (
+            overrides.get("address")
+            or workbuddy_install.artifact_url(row["data"]["address"], kind)
+            or ""
+        )
+        # 仅下发同步时验证通过的 MCP 端点，手填链接不改变端点的验证结果。
+        availability = item.get("availability")
+        if kind != "connector" or availability != "installable":
+            item["servers"] = []
+        if item["address"] and availability != "requires-auth":
+            item["availability"] = "installable"
+        elif availability == "installable" and not item.get("servers"):
+            item["availability"] = "unverified"
         if published_only:
             for reference in (
                 "packageRef",
@@ -508,21 +508,15 @@ async def bulk_update(
 async def edit_resource(
     identifier: str, payload: ResourceData, store: Annotated[object, Depends(get_store)]
 ):
-    """Save administrator metadata independently of the upstream snapshot."""
+    """Save validated metadata as overrides and return the merged resource."""
 
     def apply(rows):
+        """Keep WorkBuddy resource types fixed while allowing ordinary resource URLs."""
         if identifier not in rows:
             raise HTTPException(404, "Resource not found")
         row = rows[identifier]
-        if row["source"] == "workbuddy":
-            if payload.kind != row["data"]["kind"]:
-                raise HTTPException(422, "不能修改 WorkBuddy 上游资源类型")
-            if payload.address and not workbuddy_install.artifact_url(
-                payload.address, payload.kind
-            ):
-                raise HTTPException(
-                    422, "请填写已审核的单技能 HTTPS ZIP 或单专家 HTTPS Markdown 地址"
-                )
+        if row["source"] == "workbuddy" and payload.kind != row["data"]["kind"]:
+            raise HTTPException(422, "不能修改 WorkBuddy 上游资源类型")
         row["overrides"] = {
             key: value
             for key, value in payload.model_dump().items()

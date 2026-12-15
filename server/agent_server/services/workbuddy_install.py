@@ -57,7 +57,7 @@ def install_url(value: object) -> str | None:
 
 
 def artifact_url(value: object, kind: str) -> str | None:
-    """Return an operator-reviewed URL for an independent skill or expert file."""
+    """Return a supported upstream file URL when no admin address is set."""
     url = install_url(value)
     extension = {"skill": ".zip", "expert": ".md"}.get(kind)
     return (

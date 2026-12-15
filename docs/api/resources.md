@@ -140,8 +140,9 @@ WorkBuddy 资源的 ID 形如 `workbuddy:skill:tencent-docs`。导入的四种�
 同步覆盖全部公开条目。管理员可以审核上游候选地址和接入方式，客户端目录返回所有已上架的 WorkBuddy 条目，与 GitCode、GitHub 和手工目录使用同一套上架规则；能否直接安装由条目携带的 `availability` 和 `address`、`servers` 决定。重新同步后保留原有上架和推荐记录。
 
 - 连接器从上游配置提取公开 HTTPS 候选地址。独立同步任务验证无凭据的 Streamable HTTP MCP 握手与工具列表，验证通过才通过现有 `servers` 字段下发。需要 OAuth、API Key、WorkBuddy 凭据、本机 CLI 或 stdio 的条目返回空的 `servers` 数组，客户端可根据 `requires-auth`、`incompatible` 等状态展示接入要求。
-- 单专家验证腾讯公开 Markdown 下载后，通过 `address` 交给现有插件安装。专家团没有可安装产物，即使上架也只作目录展示，客户端无法运行其编排定义。
-- 技能市场只公布整包，没有单技能公开安装地址。管理员可为已有分发许可的技能录入审核过的独立 HTTPS ZIP，或为单专家录入审核过的 HTTPS Markdown。新版继续使用现有 `address` 字段。安装地址不得带凭据或查询参数。
+- 自动同步会验证单专家的腾讯公开 Markdown 下载地址。专家团和技能默认只同步目录信息，不提供独立安装地址。
+- 管理员可为专家、专家团、技能和连接器填写普通 HTTP/HTTPS 下载或接入地址，规则同「新增和编辑」，支持 OSS 和查询参数，无文件后缀要求。例如 `https://example.com/download?id=123`。上架后完整地址公开可读，请勿填写私密令牌。
+- 手填地址优先通过 `address` 返回，清空后恢复上游地址和可用状态。填入地址后，需授权的连接器保留 `requires-auth`，其余条目标记为 `installable`。服务端只校验手填地址的格式，不会访问该地址或将其写入连接器的 `servers`。实际安装和接入仍取决于客户端支持的格式、协议和授权条件。
 - `availability` 可为 `installable`（可安装）、`unverified`（安装验证未通过）、`catalog-only`（待提供安装地址）、`requires-auth`（需授权）或 `incompatible`（暂不兼容）。仅管理响应携带上游候选地址与包内引用。工具列表可用性检查不调用业务工具。
 - 技能和连接器的包内图标写入服务端文件存储，列表通过 `icon` 返回图片地址。专家和专家团使用腾讯公开头像地址。升级后重新同步一次 WorkBuddy 以补齐安装信息和包内图标。
 
