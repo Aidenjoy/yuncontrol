@@ -117,6 +117,8 @@ Web 管理员「插件管理」点击「同步插件目录」后弹出地址输�
 - 1024Store：`https://deepseek1024.com/api/v2/plugins`，每页 200 条，按总页数遍历。
 - dshfind：`https://api.dshfind.com/v1/catalog`，读取完整元数据快照，复用其插件识别与风险过滤条件。
 
+在同步弹窗选择「BeefTV 技能市场」会提交 `{"sources":["beeftv"]}`，只同步[画布技能](../beeftv-canvas-skills/03-API.md)的元数据。同步进度共用插件同步接口，画布技能单独管理，不进入插件目录。
+
 POST `/admin/plugins/sync` 新增可选字段 `url`：
 
 ```json

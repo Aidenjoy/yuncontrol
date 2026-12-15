@@ -137,10 +137,10 @@ GET /api/v2/resources?kind=connector&recommended=true&limit=20&offset=0
 
 WorkBuddy 资源的 ID 形如 `workbuddy:skill:tencent-docs`。导入的四种资源默认下架、未推荐。重复同步保留运营状态和人工编辑。某个目录读取失败时保留该目录的历史条目，成功读取的其他目录仍可更新；原 GitCode / GitHub 同步独立执行。
 
-同步覆盖全部公开条目。管理员可以审核上游候选地址和接入方式，客户端目录只返回已上架且当前 YunWork 能安装的 WorkBuddy 条目。重新同步后，原有上架和推荐记录仍用于符合安装条件的条目。GitCode、GitHub 和手工目录沿用现有查询规则。
+同步覆盖全部公开条目。管理员可以审核上游候选地址和接入方式，客户端目录返回所有已上架的 WorkBuddy 条目，与 GitCode、GitHub 和手工目录使用同一套上架规则；能否直接安装由条目携带的 `availability` 和 `address`、`servers` 决定。重新同步后保留原有上架和推荐记录。
 
-- 连接器从上游配置提取公开 HTTPS 候选地址。独立同步任务验证无凭据的 Streamable HTTP MCP 握手与工具列表，验证通过才通过现有 `servers` 字段下发。需要 OAuth、API Key、WorkBuddy 凭据、本机 CLI 或 stdio 的条目保留供管理员审核。
-- 单专家验证腾讯公开 Markdown 下载后，通过 `address` 交给现有插件安装。专家团保留在管理目录，当前客户端接入方式无法运行其编排定义。
+- 连接器从上游配置提取公开 HTTPS 候选地址。独立同步任务验证无凭据的 Streamable HTTP MCP 握手与工具列表，验证通过才通过现有 `servers` 字段下发。需要 OAuth、API Key、WorkBuddy 凭据、本机 CLI 或 stdio 的条目返回空的 `servers` 数组，客户端可根据 `requires-auth`、`incompatible` 等状态展示接入要求。
+- 单专家验证腾讯公开 Markdown 下载后，通过 `address` 交给现有插件安装。专家团没有可安装产物，即使上架也只作目录展示，客户端无法运行其编排定义。
 - 技能市场只公布整包，没有单技能公开安装地址。管理员可为已有分发许可的技能录入审核过的独立 HTTPS ZIP，或为单专家录入审核过的 HTTPS Markdown。新版继续使用现有 `address` 字段。安装地址不得带凭据或查询参数。
 - `availability` 可为 `installable`（可安装）、`unverified`（安装验证未通过）、`catalog-only`（待提供安装地址）、`requires-auth`（需授权）或 `incompatible`（暂不兼容）。仅管理响应携带上游候选地址与包内引用。工具列表可用性检查不调用业务工具。
 - 技能和连接器的包内图标写入服务端文件存储，列表通过 `icon` 返回图片地址。专家和专家团使用腾讯公开头像地址。升级后重新同步一次 WorkBuddy 以补齐安装信息和包内图标。

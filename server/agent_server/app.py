@@ -13,17 +13,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
-from agent_server.infra.login_revocation import LoginRevocationMiddleware
 from redis.exceptions import RedisError
 
 from agent_server.api import (
     admin,
     admin_usage,
-    plugins,
-    resources,
     agents,
     announcements,
     auth,
+    canvas_skills,
     client_ws,
     cloud_computer,
     connector_files,
@@ -37,8 +35,10 @@ from agent_server.api import (
     model_config,
     oauth,
     pairing,
+    plugins,
     projects,
     releases,
+    resources,
     runtime_workflows,
     service,
     session_goals,
@@ -62,6 +62,7 @@ from agent_server.infra.db.migrations import (
     upgrade_database,
 )
 from agent_server.infra.fs_downloads import FsDownloadRelayManager
+from agent_server.infra.login_revocation import LoginRevocationMiddleware
 from agent_server.infra.malloc_trim import run_malloc_trim_loop
 from agent_server.infra.model_gateway_probe import (
     GatewayProber,
@@ -439,6 +440,8 @@ def create_app(
     app.include_router(admin.router, prefix=API_V2_PREFIX)
     app.include_router(plugins.router, prefix=API_V2_PREFIX)
     app.include_router(plugins.admin_router, prefix=API_V2_PREFIX)
+    app.include_router(canvas_skills.router, prefix=API_V2_PREFIX)
+    app.include_router(canvas_skills.admin_router, prefix=API_V2_PREFIX)
     app.include_router(resources.admin, prefix=API_V2_PREFIX)
     app.include_router(resources.public, prefix=API_V2_PREFIX)
     app.include_router(announcements.router, prefix=API_V2_PREFIX)

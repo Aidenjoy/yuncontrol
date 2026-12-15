@@ -175,8 +175,8 @@ class PluginSyncRequest(BaseModel):
             raise ValueError("目录地址必须是无账号凭据的 HTTPS 443 地址")
         return value
 
-    sources: list[Literal["1024store", "dshfind"]] = Field(
-        default_factory=lambda: ["1024store", "dshfind"], min_length=1, max_length=2
+    sources: list[Literal["1024store", "dshfind", "beeftv"]] = Field(
+        default_factory=lambda: ["1024store", "dshfind"], min_length=1, max_length=3
     )
 
     @field_validator("sources")
@@ -193,7 +193,7 @@ class PluginSyncState(BaseModel):
 
     jobId: str | None = None
     status: Literal["idle", "running", "completed", "failed"] = "idle"
-    sources: list[Literal["1024store", "dshfind", "custom"]] = Field(
+    sources: list[Literal["1024store", "dshfind", "custom", "beeftv"]] = Field(
         default_factory=list
     )
     source: str | None = None

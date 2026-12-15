@@ -21,8 +21,8 @@ from sqlalchemy.pool import NullPool
 from agent_server.infra.db.engine import resolve_db_url
 
 BASELINE_V2_REVISION = "v2_0"
-CURRENT_SCHEMA_REVISION = "v2_60"
-CURRENT_SCHEMA_VERSION = "2.60"
+CURRENT_SCHEMA_REVISION = "v2_62"
+CURRENT_SCHEMA_VERSION = "2.62"
 POSTGRES_MIGRATION_LOCK_ID = 0x414147454E545332
 DEFAULT_MIGRATION_LOCK_TIMEOUT_SECONDS = 120.0
 
@@ -225,6 +225,7 @@ async def classify_database(db_url: str) -> UnversionedDatabase:
 
 
 def _classify_sync(connection) -> UnversionedDatabase:
+    """Identify supported schemas, rejecting partial installations before stamping."""
     inspector = inspect(connection)
     tables = set(inspector.get_table_names())
     if "alembic_version" in tables:
@@ -598,6 +599,27 @@ def _classify_sync(connection) -> UnversionedDatabase:
                 if revision != "v2_57":
                     return UnversionedDatabase("unknown")
                 revision = "v2_58"
+                indexes = {idx["name"] for idx in inspector.get_indexes("release_files")}
+                if "uk_release_files_active_platform" in indexes:
+                    for check in inspector.get_check_constraints("release_files"):
+                        if check["name"] != "ck_release_files_platform":
+                            continue
+                        if "yuncanvas-windows" in check["sqltext"]:
+                            revision = "v2_60"
+                        elif "'desktop-macos'" in check["sqltext"]:
+                            revision = "v2_59"
+            canvas_tables = {
+                "canvas_skill_info", "canvas_skill_release", "canvas_skill_flow"
+            }
+            if canvas_tables & tables:
+                if revision != "v2_60" or not canvas_tables.issubset(tables):
+                    return UnversionedDatabase("unknown")
+                snapshot = {"license", "attestation"} & _column_names(
+                    inspector, "canvas_skill_release"
+                )
+                if len(snapshot) == 1:
+                    return UnversionedDatabase("unknown")
+                revision = "v2_62" if snapshot else "v2_61"
             return UnversionedDatabase("v2", revision)
         if "approvals" in tables:
             if {"presence_instance_id", "presence_connection_id"}.issubset(

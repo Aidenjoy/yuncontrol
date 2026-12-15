@@ -328,12 +328,6 @@ def page(
         ):
             continue
         item = visible(row, published_only=published_only)
-        if (
-            published_only
-            and item["source"] == "workbuddy"
-            and item.get("availability") != "installable"
-        ):
-            continue
         if kind and kind != item["kind"] or category and category != item["category"]:
             continue
         if recommended is not None and recommended != item["recommended"]:

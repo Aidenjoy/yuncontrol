@@ -25,8 +25,10 @@ from agent_server.core.plugin_catalog import (
     PluginWrite,
 )
 from agent_server.deps import get_store, require_admin
+from agent_server.infra.repositories.canvas_skill import CanvasSkillRepository
 from agent_server.infra.repositories.facade import Store
 from agent_server.infra.repositories.plugin_catalog import PluginCatalogRepository
+from agent_server.services.canvas_skill_sync import CanvasSkillSync
 from agent_server.services.plugin_catalog_sync import PluginCatalogSync
 
 router = APIRouter(prefix="/plugins", tags=["plugins"])
@@ -207,13 +209,18 @@ async def sync_catalog(
     tasks: BackgroundTasks,
     admin: Annotated[UserView, Depends(require_admin)],
     repo: Annotated[PluginCatalogRepository, Depends(repository)],
+    store: Annotated[Store, Depends(get_store)],
 ):
     """Admin-triggered metadata-only synchronization; one job across all HTTP workers."""
     try:
         state = await repo.claim_sync(["custom"] if payload.url else payload.sources)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
-    tasks.add_task(PluginCatalogSync(repo).run, state, admin.userId, payload.url)
+    catalog = PluginCatalogSync(repo)
+    if "beeftv" in state.sources:
+        canvas = CanvasSkillRepository(store._engine, repo)
+        catalog.canvas_sync = CanvasSkillSync(catalog, canvas)
+    tasks.add_task(catalog.run, state, admin.userId, payload.url)
     return state
 
 

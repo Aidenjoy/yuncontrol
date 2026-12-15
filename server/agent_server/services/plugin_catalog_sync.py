@@ -8,7 +8,7 @@ import math
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 from urllib.parse import parse_qsl, urlsplit
 
 import httpx
@@ -23,6 +23,9 @@ from agent_server.core.plugin_catalog import (
 )
 from agent_server.services.plugin_catalog_sources import SOURCES, normalize_plugin
 from agent_server.services.public_https import pin_public_https
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from agent_server.services.canvas_skill_sync import CanvasSkillSync
 
 
 class PluginSyncRepository(Protocol):
@@ -49,15 +52,17 @@ class PluginSyncRepository(Protocol):
 
 
 class PluginCatalogSync:
-    """Read only the two reviewed metadata endpoints, retry requests, and commit 200-row batches."""
+    """Run the requested metadata sources under a shared job lease and retry policy."""
 
     def __init__(
         self,
         repository: PluginSyncRepository,
         http_factory: Callable[[], httpx.AsyncClient] | None = None,
+        canvas_sync: CanvasSkillSync | None = None,
     ):
         """Allow transport injection; validate and pin custom public endpoints per request."""
         self.repo = repository
+        self.canvas_sync = canvas_sync
         self.http_factory = http_factory or (
             lambda: httpx.AsyncClient(
                 timeout=20, follow_redirects=False, trust_env=False
@@ -248,6 +253,12 @@ class PluginCatalogSync:
                     try:
                         if source == "custom":
                             await self._custom(client, state.jobId, actor, url)
+                        elif source == "beeftv":
+                            if self.canvas_sync is None:
+                                raise ValueError("画布技能同步组件未配置")
+                            await self.canvas_sync.run_source(
+                                client, state.jobId, actor
+                            )
                         else:
                             await self._source(client, state.jobId, actor, source)
                     except (

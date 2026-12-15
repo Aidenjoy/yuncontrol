@@ -47,7 +47,7 @@ export function PluginSyncCard({
   onComplete,
 }: {
   token: string
-  onComplete: () => Promise<void>
+  onComplete: () => void | Promise<void>
 }) {
   const t = useTranslations("pluginAdmin")
   const [state, setState] = useState<SyncState | null>(null)
@@ -59,6 +59,7 @@ export function PluginSyncCard({
   const [pollError, setPollError] = useState("")
   const complete = useRef(onComplete)
   const startingRef = useRef(false)
+  const submission = useRef(0)
   const lastJob = useRef<string | null>(null)
   complete.current = onComplete
   useEffect(() => {
@@ -66,12 +67,14 @@ export function PluginSyncCard({
     let timer: ReturnType<typeof setTimeout>
     /** Poll sequentially and refresh the page only once when a job finishes. */
     async function poll() {
+      const current = submission.current
       try {
+        if (startingRef.current) return
         const next = await apiClient.get<SyncState>("/admin/plugins/sync", {
           token,
           cache: "no-store",
         })
-        if (!active) return
+        if (!active || current !== submission.current) return
         setState(next)
         setPollError("")
         if (
@@ -84,7 +87,7 @@ export function PluginSyncCard({
           await complete.current()
         }
       } catch (cause) {
-        if (active)
+        if (active && current === submission.current)
           setPollError(
             cause instanceof Error ? cause.message : t("sync.progressFailed"),
           )
@@ -98,31 +101,34 @@ export function PluginSyncCard({
       clearTimeout(timer)
     }
   }, [token, t])
-  /** Guard rapid submissions; validate the address before dispatching the existing sync API. */
-  async function start() {
+  /** BeefTV uses a server-defined source. Only custom catalogs accept a URL. */
+  async function start(source: "custom" | "beeftv") {
     if (startingRef.current || !state || state.status === "running") return
-    try {
-      const parsed = new URL(url.trim())
-      if (
-        parsed.protocol !== "https:" ||
-        parsed.username ||
-        parsed.password ||
-        parsed.hash ||
-        (parsed.port && parsed.port !== "443")
-      )
-        throw new Error()
-    } catch {
-      setError(t("sync.urlInvalid"))
-      return
+    if (source === "custom") {
+      try {
+        const parsed = new URL(url.trim())
+        if (
+          parsed.protocol !== "https:" ||
+          parsed.username ||
+          parsed.password ||
+          parsed.hash ||
+          (parsed.port && parsed.port !== "443")
+        )
+          throw new Error()
+      } catch {
+        setError(t("sync.urlInvalid"))
+        return
+      }
     }
     startingRef.current = true
+    submission.current++
     setStarting(true)
     setError("")
     try {
       setState(
         await apiClient.post<SyncState>(
           "/admin/plugins/sync",
-          { url: url.trim() },
+          source === "beeftv" ? { sources: [source] } : { url: url.trim() },
           { token },
         ),
       )
@@ -145,7 +151,7 @@ export function PluginSyncCard({
               {state ? t(`sync.${state.status}`) : t("loading")}
               {state?.source
                 ? ` · ${state.source === "custom" ? t("customSource") : state.source}`
-                : " · 1024Store / dshfind / YunWork"}
+                : " · 1024Store / dshfind / YunWork / BeefTV"}
             </p>
           </div>
           {state?.jobId ? (
@@ -233,7 +239,7 @@ export function PluginSyncCard({
             className="flex flex-col gap-6"
             onSubmit={(event) => {
               event.preventDefault()
-              void start()
+              void start("custom")
             }}
           >
             <DialogHeader>
@@ -276,7 +282,16 @@ export function PluginSyncCard({
               >
                 dshfind
               </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={starting}
+                onClick={() => void start("beeftv")}
+              >
+                {t("sync.beeTV")}
+              </Button>
             </div>
+            <FieldDescription>{t("sync.beeTVHint")}</FieldDescription>
             {error ? (
               <p role="alert" className="text-sm text-destructive">
                 {error}

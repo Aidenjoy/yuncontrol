@@ -858,6 +858,10 @@ session_queued_messages, session_queue_state = define_message_queue_tables(metad
 
 plugin_catalog_info, plugin_catalog_flow = catalog_tables(metadata)
 
+from agent_server.infra.db.canvas_skill import canvas_skill_tables
+
+canvas_skill_info, canvas_skill_release, canvas_skill_flow = canvas_skill_tables(metadata)
+
 from agent_server.infra.db.release_files import release_tables
 
 (release_files,) = release_tables(metadata)

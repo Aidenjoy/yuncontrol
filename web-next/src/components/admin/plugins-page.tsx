@@ -14,6 +14,7 @@ import {
 import { useAuth } from "@/components/auth/auth-context"
 import { PluginSyncCard } from "@/components/admin/plugin-sync-card"
 import { PluginEditor } from "@/components/admin/plugin-editor"
+import { CanvasSkillsPanel } from "@/components/admin/canvas-skills-panel"
 import type { CatalogItem, Entry } from "@/features/plugin-catalog/editor"
 import { PageHeader } from "@/components/pages/page-header"
 import { Button } from "@/components/ui/button"
@@ -38,7 +39,7 @@ import {
   SelectGroup,
   SelectItem,
 } from "@/components/ui/select"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -86,6 +87,7 @@ type Confirmation =
 /** Server-paged administrator catalog; all publication operations remain explicit and confirmed. */
 export function PluginsPage() {
   const t = useTranslations("pluginAdmin")
+  const tCanvas = useTranslations("canvasSkill")
   const { session } = useAuth()
   const token = session?.accessToken
   const [page, setPage] = useState<CatalogPage>({ items: [], total: 0 })
@@ -107,6 +109,8 @@ export function PluginsPage() {
   const [details, setDetails] = useState<Entry | null>(null)
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [skillType, setSkillType] = useState<"plugin" | "canvas">("plugin")
+  const [syncRevision, setSyncRevision] = useState(0)
   useEffect(() => {
     const timer = setTimeout(() => {
       setQuery(q)
@@ -155,11 +159,12 @@ export function PluginsPage() {
     }
   }, [token, query, limit, offset, category, source, status, t])
   useEffect(() => {
+    if (skillType !== "plugin") return
     void load()
     return () => {
       request.current++
     }
-  }, [load])
+  }, [load, skillType, syncRevision])
   /** Keep mutations serialized; failed writes remain visible without closing the editor. */
   async function mutate(action: () => Promise<unknown>, propagate = false) {
     if (operation.current) return
@@ -225,8 +230,14 @@ export function PluginsPage() {
   }
   return (
     <TooltipProvider>
-      <div className="plugin-admin h-full overflow-y-auto bg-background text-foreground">
-        <div className="flex w-full flex-col gap-4 p-6">
+      <Tabs
+        value={skillType}
+        onValueChange={(value) => {
+          if (value === "plugin" || value === "canvas") setSkillType(value)
+        }}
+        className="plugin-admin h-full w-full flex-col gap-4 overflow-y-auto bg-background p-6 text-foreground"
+      >
+        {skillType === "plugin" ? (
           <PageHeader title={t("title")} description={t("description")}>
             <Button
               variant="outline"
@@ -241,6 +252,27 @@ export function PluginsPage() {
               {t("new")}
             </Button>
           </PageHeader>
+        ) : (
+          <PageHeader title={t("title")} description={tCanvas("description")} />
+        )}
+        <TabsList variant="line" aria-label={t("typeFilter")}>
+          <TabsTrigger value="plugin">{t("pluginType")}</TabsTrigger>
+          <TabsTrigger value="canvas" disabled={busy}>
+            {t("canvasType")}
+          </TabsTrigger>
+        </TabsList>
+        {token ? (
+          <PluginSyncCard
+            token={token}
+            onComplete={() => setSyncRevision((current) => current + 1)}
+          />
+        ) : null}
+        <TabsContent value="canvas" className="min-w-0">
+          {token ? (
+            <CanvasSkillsPanel token={token} syncRevision={syncRevision} />
+          ) : null}
+        </TabsContent>
+        <TabsContent value="plugin" className="flex min-w-0 flex-col gap-4">
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             {(["total", "published", "draft", "sourceCount"] as const).map(
               (key) => (
@@ -255,7 +287,6 @@ export function PluginsPage() {
               ),
             )}
           </div>
-          {token ? <PluginSyncCard token={token} onComplete={load} /> : null}
           {error ? (
             <div
               role="alert"
@@ -640,7 +671,7 @@ export function PluginsPage() {
               </div>
             </div>
           </section>
-        </div>
+        </TabsContent>
         {editor ? (
           <PluginEditor
             key={typeof editor === "string" ? editor : editor.id}
@@ -741,7 +772,7 @@ export function PluginsPage() {
             ) : null}
           </DialogContent>
         </Dialog>
-      </div>
+      </Tabs>
     </TooltipProvider>
   )
 }
