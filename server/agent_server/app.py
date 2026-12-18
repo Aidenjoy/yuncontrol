@@ -440,6 +440,7 @@ def create_app(
     app.include_router(admin.router, prefix=API_V2_PREFIX)
     app.include_router(plugins.router, prefix=API_V2_PREFIX)
     app.include_router(plugins.admin_router, prefix=API_V2_PREFIX)
+    app.include_router(canvas_skills.public_router, prefix=API_V2_PREFIX)
     app.include_router(canvas_skills.router, prefix=API_V2_PREFIX)
     app.include_router(canvas_skills.admin_router, prefix=API_V2_PREFIX)
     app.include_router(resources.admin, prefix=API_V2_PREFIX)

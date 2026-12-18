@@ -366,8 +366,8 @@ def test_admin_and_client_boundaries(tmp_path):
             401,
             403,
         )
-    # Client endpoints require an authenticated caller.
-    assert client.get("/api/v2/canvas-skills").status_code == 401
+    # The list is public, while per-skill routes still require authentication.
+    assert client.get("/api/v2/canvas-skills/1").status_code == 401
 
     entry = normalize_beeftv_release(_release())
     asyncio.run(canvas_repo.refresh("admin", [entry]))
@@ -400,7 +400,7 @@ def test_admin_and_client_boundaries(tmp_path):
         json={"status": "published"},
     )
     assert published.status_code == 200, published.text
-    visible = client.get("/api/v2/canvas-skills", headers=member)
+    visible = client.get("/api/v2/canvas-skills")
     assert visible.json()["total"] == 1
     assert visible.headers["cache-control"] == "no-store"
 

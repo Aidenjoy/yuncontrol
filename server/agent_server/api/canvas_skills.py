@@ -48,6 +48,12 @@ def _no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
 
+# Only the published list is anonymous. Keep all per-skill routes authenticated.
+public_router = APIRouter(
+    prefix="/canvas-skills",
+    tags=["canvas-skills"],
+    dependencies=[Depends(_no_store)],
+)
 router = APIRouter(
     prefix="/canvas-skills",
     tags=["canvas-skills"],
@@ -99,7 +105,7 @@ async def _release_or_404(
 # --------------------------------------------------------------------- client
 
 
-@router.get("", response_model=CanvasSkillList)
+@public_router.get("", response_model=CanvasSkillList)
 async def list_canvas_skills(
     q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
     category: str = Query("", max_length=64, pattern=r"^[^\x00]*$"),
@@ -108,7 +114,7 @@ async def list_canvas_skills(
     offset: int = Query(0, ge=0, le=1000000),
     repo: Annotated[CanvasSkillRepository, Depends(repository)] = None,
 ):
-    """List published canvas skills only; drafts and deletions stay invisible."""
+    """Allow anonymous search and pagination over published, non-deleted skills."""
     return await repo.list(q, category, source, None, limit, offset, public=True)
 
 

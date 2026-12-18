@@ -26,7 +26,7 @@
 | `PluginCatalogSync._json()`（超时、3 次重试、64 MiB 上限） | 以 `fetch` 可调用对象注入 `CanvasSkillSync`，**零重复实现** |
 | `_integer` / `_expect` / `_timestamp` 校验工具 | 同样以注入方式复用 |
 | `pin_public_https`（公网 HTTPS + DNS 固定） | 技能包下载复用 |
-| `require_admin` / `current_user` | 管理接口 / 客户端接口分别复用 |
+| `require_admin` / `current_user` | 管理接口和客户端详情及子路径分别复用，已上架列表免登录 |
 | `FileStorage`（local / s3） | 存储已校验的技能包 ZIP |
 | Snowflake ID + `instance_settings` 行锁 | 新表沿用同一生成算法与 `plugin-catalog-clock` 之外的独立时钟键 `canvas-skill-clock` |
 | 软删除 + 审计流水 | 新表沿用 `create_time/update_time/create_by/update_by/deleted` 列约定 |
@@ -270,7 +270,8 @@
 
 详见 `03-API.md`。路径前缀 `/api/v2`。
 
-- 客户端（需登录，`current_user`）：`GET /canvas-skills`、`/canvas-skills/{id}`、`/{id}/releases`、`/{id}/releases/{releaseId}/skill-md`、`/{id}/releases/{releaseId}/files`、`/{id}/releases/{releaseId}/archive`、`/{id}/updates`、`/{id}/compatibility`
+- `GET /canvas-skills` 允许匿名查询已上架的技能列表。
+- `GET /canvas-skills/{id}` 及其所有子路径仍需登录，由 `current_user` 校验。
 - 管理（需管理员，`require_admin`）：列表、汇总、详情、上下架、批量上下架、删除、下载、批量下载、更新版本
 
 原有 `/api/v2/plugins/**` 路径、参数、返回格式**完全不变**。

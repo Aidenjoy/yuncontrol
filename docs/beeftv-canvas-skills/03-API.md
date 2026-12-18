@@ -8,7 +8,8 @@
 
 | 接口组 | 前缀 | 认证 | 说明 |
 | --- | --- | --- | --- |
-| 客户端 | `/canvas-skills` | `Authorization: Bearer <用户访问令牌>` | 未登录 401；沿用现有认证体系 |
+| 已上架列表 | `GET /canvas-skills` | 免登录，无需 `Authorization` | 支持匿名搜索和分页 |
+| 客户端详情及子路径 | `/canvas-skills/{id}` 及其子路径 | `Authorization: Bearer <用户访问令牌>` | 未登录返回 401，包括下载技能包 |
 | 管理 | `/admin/canvas-skills` | 同上，且必须 `role = admin` | 普通用户 403，未登录 401 |
 
 客户端接口的硬性保证：
@@ -114,6 +115,8 @@
 ```
 GET /api/v2/canvas-skills
 ```
+
+无需登录。可分发版本的列表项包含上游 `downloadUrl` 和 `fileManifest`。下载本站技能包请使用第 3.7 节的接口并携带用户访问令牌。
 
 | 参数 | 类型 | 默认 | 说明 |
 | --- | --- | --- | --- |
