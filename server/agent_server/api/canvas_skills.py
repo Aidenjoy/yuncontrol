@@ -31,7 +31,7 @@ from agent_server.core.canvas_skill import (
     package_media_type,
 )
 from agent_server.core.models import UserView
-from agent_server.deps import current_user, get_store, require_admin
+from agent_server.deps import get_store, require_admin
 from agent_server.infra.repositories.canvas_skill import CanvasSkillRepository
 from agent_server.infra.repositories.facade import Store
 from agent_server.infra.repositories.plugin_catalog import PluginCatalogRepository
@@ -48,16 +48,11 @@ def _no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
 
-# Only the published list is anonymous. Keep all per-skill routes authenticated.
-public_router = APIRouter(
-    prefix="/canvas-skills",
-    tags=["canvas-skills"],
-    dependencies=[Depends(_no_store)],
-)
+# Public reads still enforce publication and per-release distribution checks.
 router = APIRouter(
     prefix="/canvas-skills",
     tags=["canvas-skills"],
-    dependencies=[Depends(current_user), Depends(_no_store)],
+    dependencies=[Depends(_no_store)],
 )
 admin_router = APIRouter(
     prefix="/admin/canvas-skills",
@@ -105,7 +100,7 @@ async def _release_or_404(
 # --------------------------------------------------------------------- client
 
 
-@public_router.get("", response_model=CanvasSkillList)
+@router.get("", response_model=CanvasSkillList)
 async def list_canvas_skills(
     q: str = Query("", max_length=200, pattern=r"^[^\x00]*$"),
     category: str = Query("", max_length=64, pattern=r"^[^\x00]*$"),

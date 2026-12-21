@@ -366,8 +366,6 @@ def test_admin_and_client_boundaries(tmp_path):
             401,
             403,
         )
-    # The list is public, while per-skill routes still require authentication.
-    assert client.get("/api/v2/canvas-skills/1").status_code == 401
 
     entry = normalize_beeftv_release(_release())
     asyncio.run(canvas_repo.refresh("admin", [entry]))
@@ -403,12 +401,12 @@ def test_admin_and_client_boundaries(tmp_path):
     visible = client.get("/api/v2/canvas-skills")
     assert visible.json()["total"] == 1
     assert visible.headers["cache-control"] == "no-store"
+    assert client.get(f"/api/v2/canvas-skills/{identifier}").status_code == 200
 
     # Still not distributable until the integrity check has actually passed.
     assert (
         client.get(
             f"/api/v2/canvas-skills/{identifier}/releases/{record['releaseId']}/archive",
-            headers=member,
         ).status_code
         == 409
     )
